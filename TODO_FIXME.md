@@ -37,6 +37,8 @@
 | L5 | `fileutils` кличе `QImageReader.supportedImageFormats()` на імпорті | P3 | ✅ |
 | GUI-DEF | Language definition/references з WaitCursor у GUI | P2 | ✅ |
 | GUI-DOT | Graphviz імпорт-діаграми в GUI-потоці | P2 | ✅ |
+| GUI-PARSE | Імпорт-діаграма качає `processEvents` під час розбору учасників | P2 | ✅ |
+| GUI-OCC | Python Jedi occurrences з WaitCursor у GUI | P2 | ✅ |
 
 ## Відкриті блокери (аудит 2026-09-24 @ fdb29cad)
 

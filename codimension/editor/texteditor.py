@@ -24,7 +24,6 @@ import os.path
 from typing import cast
 
 from autocomplete.bufferutils import getContext, getEditorTags
-from autocomplete.completelists import getOccurrences
 from autocomplete.jediworker import JediTaskDriver
 from cdmpyparser import getBriefModuleInfoFromMemory
 from core.document_snapshot import DocumentSnapshot
@@ -109,6 +108,8 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         self.__jediCacheWords = []
         self.__jediCalltipShowMessage = True
         self.__jediDefinitionMode = None
+        self.__jediOccurrencesFile = ""
+        self.__jediOccurrencesCursor = (0, 0)
         self.__languageLookup = LanguageLookupDriver(self)
         self.__languageLookup.sigFinished.connect(self.__onLanguageLookupFinished)
         self.__languageLookup.sigFailed.connect(self.__onLanguageLookupFailed)
@@ -762,51 +763,56 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         self.__jediDriver.request("definitions", self.__jediSnapshot())
 
     def __show_python_occurrences(self):
-        """Show Jedi occurrences for a Python buffer."""
+        """Queue Jedi occurrences for a Python buffer off the GUI thread."""
         if not self.isPythonBuffer():
             return
 
-        fileName = self._parent.getFileName()
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-        definitions = getOccurrences(self, fileName)
-        QApplication.restoreOverrideCursor()
+        line, pos = self.cursorPosition
+        self.__jediOccurrencesFile = self._parent.getFileName()
+        self.__jediOccurrencesCursor = (line, pos)
+        self.__jediDriver.request(
+            "occurrences",
+            {
+                "text": self.text,
+                "fileName": self.__jediOccurrencesFile,
+                "line": line,
+                "pos": pos,
+            },
+        )
 
+    def __apply_python_occurrences(self, definitions):
+        """Show Jedi occurrence records returned by the worker."""
+        fileName = self.__jediOccurrencesFile
+        line, pos = self.__jediOccurrencesCursor
         result = []
         for definition in definitions:
-            if definition.line is None or definition.module_path is None:
+            occ_line = definition.get("line")
+            module_path = definition.get("module_path")
+            if occ_line is None or module_path is None:
                 continue
 
-            fName = definition.module_path
-            if not fName:
-                fName = fileName
-            lineno = definition.line
+            fName = module_path or fileName
             index = getSearchItemIndex(result, fName)
             if index < 0:
                 widget = GlobalData().mainWindow.getWidgetForFileName(fName)
-                if widget is None:
-                    uuid = ""
-                else:
-                    uuid = widget.getUUID()
-                newItem = ItemToSearchIn(fName, uuid)
-                result.append(newItem)
+                uuid = "" if widget is None else widget.getUUID()
+                result.append(ItemToSearchIn(fName, uuid))
                 index = len(result) - 1
-            result[index].addMatch(definition.name, lineno)
+            result[index].addMatch(definition.get("name") or "", occ_line)
 
         if len(result) == 0:
             GlobalData().mainWindow.showStatusBarMessage("No occurences found")
             return
 
-        # There are found items
         GlobalData().mainWindow.showStatusBarMessage("")
-
         GlobalData().mainWindow.displayFindInFiles(
             OccurrencesSearchProvider().getName(),
             result,
             {
-                "name": definitions[0].name,
+                "name": definitions[0].get("name") or "",
                 "filename": fileName,
-                "line": self.cursorPosition[0] + 1,
-                "column": self.cursorPosition[1],
+                "line": line + 1,
+                "column": pos,
             },
         )
 
@@ -1168,6 +1174,9 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         if kind == "definitions":
             self.__applyDefinitions(list(result or []))
             return
+        if kind == "occurrences":
+            self.__apply_python_occurrences(list(result or []))
+            return
         if kind == "signatures":
             self.__applySignatures(list(result or []))
 
@@ -1178,6 +1187,9 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         logging.error("jedi worker failed (%s): %s", kind, message)
         if kind == "complete":
             self.__applyCompletionWords(list(getEditorTags(self)))
+            return
+        if kind == "occurrences":
+            GlobalData().mainWindow.showStatusBarMessage("No occurences found")
 
     def __applyDefinitions(self, definitions):
         """Show or jump to Jedi definition records."""

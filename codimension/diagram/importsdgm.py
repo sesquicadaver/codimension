@@ -501,6 +501,7 @@ class ImportsDiagramProgress(QDialog):
         self.scene = QGraphicsScene()
         self.__layoutThread = None
         self.__layoutWorker = None
+        self.__parseIndex = 0
 
         # Avoid pylint complains
         self.progressBar = None
@@ -740,67 +741,90 @@ class ImportsDiagramProgress(QDialog):
             self.dataModel.addConnection(impConn)
 
     def __process(self):
-        """Accumulation process"""
+        """Start participant discovery, then parse one file per event-loop turn.
+
+        Import resolution temporarily replaces ``sys.path`` and ``sys.modules``.
+        That work stays on the GUI thread. The dialog yields with
+        ``QTimer.singleShot`` and does not pump the Qt event loop, so a nested
+        event pump cannot re-enter the parse.
+        """
         # Intermediate working data
         self.__participantFiles = []
         self.__projectImportDirs = []
         self.__projectImportsCache = {}
         self.__allImportErrors = []
+        self.__parseIndex = 0
 
         self.dataModel.clear()
         self.__inProgress = True
 
         try:
             self.infoLabel.setText("Building the list of files to analyze...")
-            QApplication.processEvents()
 
             # Build the list of participating python files
             self.__buildParticipants()
             self.__projectImportDirs = GlobalData().project.getImportDirsAsAbsolutePaths()
 
-            QApplication.processEvents()
             if self.__cancelRequest:
                 QApplication.restoreOverrideCursor()
                 self.close()
                 return
 
-            self.progressBar.setRange(0, len(self.__participantFiles))
-            index = 1
-
-            # Now, parse the files and build the diagram data model
-            if self.__what == ImportsDiagramDialog.SingleBuffer:
-                info = getBriefModuleInfoFromMemory(str(self.__buf))
-                self.__addSingleFileToDataModel(info, self.__path)
-            else:
-                infoSrc = GlobalData().briefModinfoCache
-                for fName in self.__participantFiles:
-                    self.progressBar.setValue(index)
-                    self.infoLabel.setText("Analyzing " + fName + "...")
-                    QApplication.processEvents()
-                    if self.__cancelRequest:
-                        QApplication.restoreOverrideCursor()
-                        self.dataModel.clear()
-                        self.close()
-                        return
-                    info = infoSrc.get(fName)
-                    self.__addSingleFileToDataModel(info, fName)
-                    index += 1
-
-            # The import caches and other working data are not needed anymore
-            self.__participantFiles = None
-            self.__projectImportDirs = None
-            self.__projectImportsCache = None
-
-            # Graphviz runs off the GUI thread; the scene is built when it returns.
-            self.infoLabel.setText("Generating layout using graphviz...")
-            self.__startLayout(self.dataModel.toGraphviz(), self.physicalDpiX(), self.physicalDpiY())
-            return
+            self.progressBar.setRange(0, max(1, len(self.__participantFiles)))
+            QTimer.singleShot(0, self.__parseNext)
         except Exception as exc:
-            QApplication.restoreOverrideCursor()
-            logging.error(str(exc))
-            self.__inProgress = False
-            self.__onClose()
+            self.__failProgress(exc)
+
+    def __parseNext(self):
+        """Parse the next participant, then yield back to the event loop."""
+        if not self.__inProgress:
             return
+        try:
+            if self.__cancelRequest:
+                QApplication.restoreOverrideCursor()
+                self.dataModel.clear()
+                self.__inProgress = False
+                self.close()
+                return
+
+            if self.__what == ImportsDiagramDialog.SingleBuffer:
+                if self.__parseIndex == 0:
+                    info = getBriefModuleInfoFromMemory(str(self.__buf))
+                    self.__addSingleFileToDataModel(info, self.__path)
+                    self.__parseIndex = 1
+                    self.progressBar.setValue(1)
+                self.__finishParse()
+                return
+
+            files = self.__participantFiles or []
+            if self.__parseIndex < len(files):
+                fName = files[self.__parseIndex]
+                self.progressBar.setValue(self.__parseIndex + 1)
+                self.infoLabel.setText("Analyzing " + fName + "...")
+                info = GlobalData().briefModinfoCache.get(fName)
+                self.__addSingleFileToDataModel(info, fName)
+                self.__parseIndex += 1
+                QTimer.singleShot(0, self.__parseNext)
+                return
+
+            self.__finishParse()
+        except Exception as exc:
+            self.__failProgress(exc)
+
+    def __finishParse(self):
+        """Drop scan state and start Graphviz layout off the GUI thread."""
+        self.__participantFiles = None
+        self.__projectImportDirs = None
+        self.__projectImportsCache = None
+        self.infoLabel.setText("Generating layout using graphviz...")
+        self.__startLayout(self.dataModel.toGraphviz(), self.physicalDpiX(), self.physicalDpiY())
+
+    def __failProgress(self, exc):
+        """Close the progress dialog after a parse or scan failure."""
+        QApplication.restoreOverrideCursor()
+        logging.error(str(exc))
+        self.__inProgress = False
+        self.__onClose()
 
     def __startLayout(self, dot_source, dpi_x, dpi_y):
         """Start Graphviz layout on a worker thread."""

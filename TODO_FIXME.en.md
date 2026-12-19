@@ -37,6 +37,8 @@
 | L5 | `fileutils` calls `QImageReader.supportedImageFormats()` at import | P3 | ✅ |
 | GUI-DEF | Language definition/references with WaitCursor on the GUI thread | P2 | ✅ |
 | GUI-DOT | Import-diagram Graphviz layout on the GUI thread | P2 | ✅ |
+| GUI-PARSE | Import diagram pumps `processEvents` while parsing participants | P2 | ✅ |
+| GUI-OCC | Python Jedi occurrences with WaitCursor on the GUI thread | P2 | ✅ |
 
 ## Open blockers (2026-09-24 audit @ fdb29cad)
 

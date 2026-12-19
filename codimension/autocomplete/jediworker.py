@@ -5,7 +5,7 @@
 # The license is described in the LICENSE file at the root directory.
 #
 
-"""Run Jedi complete / signatures / definitions off the GUI thread.
+"""Run Jedi complete / signatures / definitions / occurrences off the GUI thread.
 
 Each request carries a generation id. A newer request cancels the previous
 one: stale results are dropped when they arrive.
@@ -16,6 +16,7 @@ from __future__ import annotations
 from autocomplete.completelists import (
     completion_from_snapshot,
     definitions_from_snapshot,
+    occurrences_from_snapshot,
     signatures_from_snapshot,
 )
 from ui.qt import QObject, QThread, QTimer, pyqtSignal
@@ -54,6 +55,8 @@ class _JediWorker(QObject):
                 result = signatures_from_snapshot(text, file_name, line, pos)
             elif self.__kind == "definitions":
                 result = definitions_from_snapshot(text, file_name, line, pos)
+            elif self.__kind == "occurrences":
+                result = occurrences_from_snapshot(text, file_name, line, pos)
             else:
                 raise ValueError("Unknown Jedi request: " + self.__kind)
             self.sigFinished.emit(self.__generation, self.__kind, result)

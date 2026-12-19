@@ -141,21 +141,48 @@ def getDefinitions(editor, fileName):
     return definitions_from_snapshot(editor.text, fileName, line, pos)
 
 
+def occurrences_from_snapshot(text, fileName, line, pos):
+    """Return occurrence records for a buffer snapshot.
+
+    ``line`` and ``pos`` are 0-based, matching the other Jedi snapshot helpers.
+    Each record is a dict with ``name``, ``line``, and ``module_path``.
+    """
+    try:
+        script = getJediScript(text, fileName)
+        references = script.get_references(line=line + 1, column=pos)
+    except Exception as exc:
+        logging.error("jedi library failed to provide usages: " + str(exc))
+        return []
+    result = []
+    for definition in references:
+        path = definition.module_path
+        result.append(
+            {
+                "name": definition.name,
+                "line": definition.line,
+                "module_path": str(path) if path else None,
+            }
+        )
+    return result
+
+
 def getOccurrences(editor, fileName, line=None, pos=None):
     """Provides occurences for the current editor position"""
     if editor is not None:
         line, pos = editor.cursorPosition
-        line += 1
         text = editor.text
-    else:
-        if pos > 0:
-            pos -= 1
-        try:
-            text = getFileContent(fileName)
-        except Exception as exc:
-            logging.error("Cannot read file " + fileName + ": " + str(exc))
-            return []
+        return occurrences_from_snapshot(text, fileName, line, pos)
 
+    if pos > 0:
+        pos -= 1
+    try:
+        text = getFileContent(fileName)
+    except Exception as exc:
+        logging.error("Cannot read file " + fileName + ": " + str(exc))
+        return []
+
+    # Disk callers pass a 1-based line and a 1-based column that was already
+    # decremented above. Keep that contract and return Jedi definition objects.
     try:
         script = getJediScript(text, fileName)
         return script.get_references(line=line, column=pos)

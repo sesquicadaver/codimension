@@ -55,6 +55,11 @@
   does not set WaitCursor for that language-server call
 * Import-diagram Graphviz layout runs off the GUI thread; the graphics
   scene is still built on the GUI thread
+* Import-diagram participant parse no longer calls ``processEvents``; each
+  file is parsed on the next event-loop turn so import resolution stays on
+  the GUI thread without re-entering the dialog
+* Python Jedi occurrences run on the Jedi worker; the editor does not set
+  WaitCursor for that lookup
 * Pytest collection restores ``utils`` after importutils/occurrences stubs so
   later modules can import the real IDE packages
 * Lint-driver tests restore ``ui`` / ``utils`` / ``cdmplugins`` stubs after
