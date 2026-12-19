@@ -897,6 +897,9 @@ class CodimensionMainWindow(
 
         # R271: central quiescence barrier — cancel then wait before teardown/GC.
         self.__jediDiskDriver.shutdown()
+        occurrences = GlobalData().searchProviders.get(OccurrencesSearchProvider.getName())
+        if occurrences is not None:
+            occurrences.shutdown()
         registry = get_background_task_registry()
         registry.request_shutdown()
         if not registry.wait_all(timeout_ms=5000):

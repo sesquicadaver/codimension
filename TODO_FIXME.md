@@ -41,6 +41,7 @@
 | GUI-OCC | Python Jedi occurrences з WaitCursor у GUI | P2 | ✅ |
 | GUI-SCAN | Імпорт-діаграма сканує каталог у GUI-потоці | P2 | ✅ |
 | GUI-WHERE | Browser findWhereUsed з WaitCursor на дисковому Jedi | P2 | ✅ |
+| GUI-AGAIN | Occurrences searchAgain з дисковим Jedi у GUI-потоці | P2 | ✅ |
 
 ## Відкриті блокери (аудит 2026-09-24 @ fdb29cad)
 

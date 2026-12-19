@@ -184,7 +184,7 @@ class _JediDiskWorker(QObject):
 
 
 class JediDiskLookupDriver(QObject):
-    """Disk Jedi occurrences driver for browser Find where used."""
+    """Disk Jedi occurrences driver for browser Find where used and search redo."""
 
     sigFinished = pyqtSignal(int, object)
     sigFailed = pyqtSignal(int, str)

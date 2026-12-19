@@ -169,7 +169,7 @@ def occurrences_from_snapshot(text, fileName, line, pos):
 def occurrences_from_disk(fileName, line, pos):
     """Return occurrence records for a file on disk.
 
-    ``line`` is 1-based. ``pos`` is the 1-based column used by browser and
+    ``line`` is 1-based. ``pos`` is the column used by browser and
     search-again callers; it is decremented when greater than zero, matching
     ``getOccurrences(None, ...)``.
     """

@@ -94,6 +94,7 @@ Requirements-to-module-to-tests matrix. Updated with every plugin change.
 | **Jedi occurrences GUI** | autocomplete.jediworker + editor.texteditor | occurrences off the GUI thread; no WaitCursor | tests/test_jedi_occurrences_gui.py |
 | **Import diagram scan thread** | diagram.importsdgm + utils.fileutils | directory/project scan off the GUI thread; same file set and order | tests/test_import_diagram_scan_thread.py |
 | **Find where used GUI** | ui.mainwindow + autocomplete.jediworker | browser disk Jedi off the GUI thread; no WaitCursor | tests/test_find_where_used_gui.py |
+| **Occurrences search again GUI** | search.occurrencesprovider + autocomplete.jediworker | occurrence redo disk Jedi off the GUI thread | tests/test_search_again_gui.py |
 | **Legacy PyPI plugins R280** | pyproject / requirements* | Drop ``cdmgcplugin`` / ``cdmsysinfoplugin`` (no ``[Codimension]``; R225 gate); IDE GC built-in | tests/test_legacy_pypi_plugins_r280.py |
 | **Import resolve R281** | utils.importutils | Project PathFinder before IDE ``utils``/``core``; file-dir last; ``third_party/*/src``; skip in-tree pip hints | tests/test_importutils.py (r281_*) |
 | **Import diagram ImportWhat labels** | utils.importutils / diagram.importsdgm | ``import_label_text`` / ``join_connection_labels``; DOT labels never concat ``ImportWhat`` | tests/test_importutils.py (import_label_*, resolve_imports_what_*) |
@@ -146,7 +147,7 @@ Requirements-to-module-to-tests matrix. Updated with every plugin change.
 | **FS smart zoom** | codimension.editor.flowuiwidget | flowuiwidget.py | unit: tests/test_flowuiwidget.py |
 | **Debugger watchpoints** | codimension.debugger | wputils.py, editwatchpoint.py, server.py, wpointviewer.py | unit: tests/test_watchpoints.py |
 | **Greenlet debugger** | codimension.debugger.client | threadextension_cdm_dbg.py, threadutils_cdm_dbg.py | unit: tests/test_greenlet_trace.py |
-| **Occurrences search redo** | codimension.search | occurrencesprovider.py, searchresultsviewer.py | unit: tests/test_occurrencesprovider.py |
+| **Occurrences search redo** | codimension.search | occurrencesprovider.py, searchresultsviewer.py | unit: tests/test_occurrencesprovider.py, tests/test_search_again_gui.py |
 
 ---
 

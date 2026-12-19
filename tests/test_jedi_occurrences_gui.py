@@ -24,7 +24,7 @@ def test_occurrences_snapshot_finds_a_reference() -> None:
 
 
 def test_disk_get_occurrences_keeps_jedi_objects(tmp_path) -> None:
-    """Browser and search-again callers still receive Jedi definition objects."""
+    """Disk ``getOccurrences(None, ...)`` still returns Jedi definition objects."""
     source = tmp_path / "sample.py"
     source.write_text("value = 1\nprint(value)\n", encoding="utf-8")
     definitions = getOccurrences(None, str(source), 1, 1)
