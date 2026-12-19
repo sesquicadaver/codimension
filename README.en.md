@@ -21,7 +21,7 @@ Active fork of [SergeySatskiy/codimension](https://github.com/SergeySatskiy/codi
 - Plugin UI in `cdmplugins/` (Ruff, Mypy, Pytest, … need optional extras)
 - Debugger (breakpoints, watchpoints); debugger session tests in CI
 - Help → Check for updates (GitHub Releases; verified download + optional apply/rollback; ``CDM_HOME``)
-- CI on **Ubuntu**: Ruff, format, Mypy, Bandit (high), coverage floor, pytest matrix **Python 3.10–3.13**, wheel + `pip check`, Qt offscreen MainWindow+plugins smoke, `pip-audit`
+- CI on **Ubuntu**: Ruff, format, Mypy, Bandit (medium), coverage floor, pytest matrix **Python 3.10–3.13**, wheel + `pip check`, Qt offscreen MainWindow+plugins smoke, `pip-audit`
 
 ## Limitations
 

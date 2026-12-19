@@ -20,17 +20,21 @@
 
 """codimension brief module info cache"""
 
+from collections import OrderedDict
 from os.path import exists, getmtime, realpath
 
 from cdmpyparser import getBriefModuleInfoFromFile
 
+DEFAULT_MAX_ENTRIES = 256
+
 
 class BriefModuleInfoCache:
-    """Provides the module info cache"""
+    """Provides the module info cache with an LRU entry cap."""
 
-    def __init__(self):
+    def __init__(self, max_entries=DEFAULT_MAX_ENTRIES):
         # abs file path -> (modification time, mod info)
-        self.__cache = {}
+        self.__cache: OrderedDict[str, tuple] = OrderedDict()
+        self.__max_entries = max(1, int(max_entries))
 
     def get(self, path):
         """Provides the required modinfo"""
@@ -43,19 +47,27 @@ class BriefModuleInfoCache:
 
             lastModTime = getmtime(path)
             if lastModTime <= modInfo[0]:
+                self.__cache.move_to_end(path)
                 return modInfo[1]
 
             # update the key
             info = getBriefModuleInfoFromFile(path)
-            self.__cache[path] = (lastModTime, info)
+            self.__store(path, (lastModTime, info))
             return info
         except KeyError:
             if not exists(path):
                 raise Exception("Cannot open " + path)
 
             info = getBriefModuleInfoFromFile(path)
-            self.__cache[path] = (getmtime(path), info)
+            self.__store(path, (getmtime(path), info))
             return info
+
+    def __store(self, path, value) -> None:
+        """Insert or refresh ``path`` and evict the least recently used entry."""
+        self.__cache[path] = value
+        self.__cache.move_to_end(path)
+        while len(self.__cache) > self.__max_entries:
+            self.__cache.popitem(last=False)
 
     def remove(self, path):
         """Removes one file from the map"""
@@ -67,7 +79,7 @@ class BriefModuleInfoCache:
 
     def clear(self):
         """Clears the cache"""
-        self.__cache = {}
+        self.__cache = OrderedDict()
 
     def __contains__(self, path):
         """True when ``path`` has a cached entry (no mtime check)."""

@@ -26,15 +26,15 @@ from typing import Mapping, Optional
 
 #: Absolute directory the MCP process may read (immutable after startup).
 MCP_WORKSPACE_ENV = "CDM_MCP_WORKSPACE"
-#: Max ``.py`` files loaded into the session (``0`` = unlimited — discouraged).
+#: Max ``.py`` files loaded into the session (``0`` is treated as the default).
 MCP_MAX_FILES_ENV = "CDM_MCP_MAX_FILES"
-#: Max total source bytes loaded (``0`` = unlimited — discouraged).
+#: Max total source bytes loaded (``0`` is treated as the default).
 MCP_MAX_BYTES_ENV = "CDM_MCP_MAX_BYTES"
-#: Max path depth under the open root (``0`` = unlimited — discouraged).
+#: Max path depth under the open root (``0`` is treated as the default).
 MCP_MAX_DEPTH_ENV = "CDM_MCP_MAX_DEPTH"
-#: Max directory entries examined during walk (``0`` = unlimited — discouraged).
+#: Max directory entries examined during walk (``0`` is treated as the default).
 MCP_MAX_ENTRIES_ENV = "CDM_MCP_MAX_ENTRIES"
-#: Max directories descended into (``0`` = unlimited — discouraged).
+#: Max directories descended into (``0`` is treated as the default).
 MCP_MAX_DIRECTORIES_ENV = "CDM_MCP_MAX_DIRECTORIES"
 
 DEFAULT_MAX_FILES = 10_000
@@ -71,6 +71,13 @@ class WorkspacePolicy:
         if not os.path.isdir(root):
             raise WorkspacePolicyError(f"allowed workspace root is not a directory: {root}")
         object.__setattr__(self, "allowed_root", root)
+        defaults = {
+            "max_files": DEFAULT_MAX_FILES,
+            "max_bytes": DEFAULT_MAX_BYTES,
+            "max_depth": DEFAULT_MAX_DEPTH,
+            "max_entries": DEFAULT_MAX_ENTRIES,
+            "max_directories": DEFAULT_MAX_DIRECTORIES,
+        }
         for name, value in (
             ("max_files", self.max_files),
             ("max_bytes", self.max_bytes),
@@ -80,6 +87,8 @@ class WorkspacePolicy:
         ):
             if int(value) < 0:
                 raise WorkspacePolicyError(f"{name} must be >= 0, got {value}")
+            if int(value) == 0:
+                object.__setattr__(self, name, defaults[name])
 
 
 def _parse_nonneg_int(raw: str, *, default: int, label: str) -> int:
@@ -92,6 +101,8 @@ def _parse_nonneg_int(raw: str, *, default: int, label: str) -> int:
         raise WorkspacePolicyError(f"{label} must be an integer, got {raw!r}") from exc
     if value < 0:
         raise WorkspacePolicyError(f"{label} must be >= 0, got {value}")
+    if value == 0:
+        return default
     return value
 
 

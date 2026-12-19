@@ -438,7 +438,7 @@ class DebugClientBase(object):
         sys.stderr = collector
 
         try:
-            exec(code, globalVars, localVars)
+            exec(code, globalVars, localVars)  # nosec B102
         finally:
             if "sys" in globalVars:
                 globalVars["sys"].stdout = oldStreams[0]

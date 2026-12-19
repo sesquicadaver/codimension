@@ -21,7 +21,7 @@ from typing import Any, Optional, cast
 
 from core.ai_context import build_ai_context
 from core.cfg import build_cfg_graph_from_file
-from core.symbol_index import SymbolKind
+from core.symbol_index import SymbolKind, SymbolRecord
 from core.taint import analyze_function_taint_from_file
 from mcp_backend.serializers import cfg_graph_to_dict, symbol_to_dict, taint_report_to_dict
 from mcp_backend.session import WorkspaceSession
@@ -56,18 +56,23 @@ def get_symbols(
     """Return symbol records, optionally filtered by file and/or kind."""
     session.require_open()
     assert session.index is not None
-    records = list(session.index.symbols())
-    if file is not None:
-        resolved = session.resolve_under_root(file)
-        records = [r for r in records if os.path.realpath(r.file) == resolved or r.file == file]
-    if kind is not None:
-        want = SymbolKind(kind)
-        records = [r for r in records if r.kind is want]
+    want = SymbolKind(kind) if kind is not None else None
+    resolved = session.resolve_under_root(file) if file is not None else None
     capped = max(1, min(int(limit), 5000))
-    out = records[:capped]
+    out: list[SymbolRecord] = []
+    truncated = False
+    # Kind filter is applied in the iterator; file match also accepts the
+    # caller-supplied path because index records may store either form.
+    for record in session.index.symbols(kind=want):
+        if resolved is not None and not (os.path.realpath(record.file) == resolved or record.file == file):
+            continue
+        if len(out) >= capped:
+            truncated = True
+            break
+        out.append(record)
     return {
         "count": len(out),
-        "truncated": len(records) > capped,
+        "truncated": truncated,
         "symbols": [symbol_to_dict(r) for r in out],
     }
 

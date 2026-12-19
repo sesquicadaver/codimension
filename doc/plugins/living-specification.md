@@ -4,8 +4,8 @@
 
 <!-- markdownlint-disable MD060 -->
 
-**Версія:** 1.6  
-**Дата:** 2026-08-14  
+**Версія:** 1.7  
+**Дата:** 2026-12-20  
 **Джерело:** [plugins-implementation-plan.md](plugins-implementation-plan.md)
 
 Матриця відповідності «ТЗ → модуль → тести». Оновлюється при кожній зміні плагінів.
@@ -63,6 +63,28 @@
 | **Recent projects prune** | utils.settings + recentprojectsviewer + ui.filedialogs | Native dir pickers; QFileSystemModel completers; prune/clear recent `.cdm3` | tests/test_recent_projects_prune.py |
 | **Local deploy ctl** | scripts/codimension_ctl.sh + run_codimension.sh | install/uninstall for `.venv`; optional desktop; `--purge-config`; launch via run script | manual smoke after install |
 | **Qt plugins R279** | ui.qt_bootstrap + run_codimension.sh | ``QT_PLUGIN_PATH`` → PyQt5 ``Qt5/plugins``; restore cleared ``libraryPaths`` before QApplication | tests/test_qt_bootstrap_r279.py |
+| **Qt plugins C1** | ui.qt_bootstrap + tests/conftest.py + run_codimension.sh | Якщо ``QLibraryInfo`` шлях без ``platforms/``, fallback на ``realpath(PyQt5.__file__/Qt5/plugins)``; pytest bootstrap до QApplication | tests/test_qt_bootstrap_r279.py |
+| **Debugger string decode H1** | debugger.variablesbrowser | ``ast.literal_eval`` лише для ``str``; без ``eval`` у процесі IDE | tests/test_debugger_string_decode_h1.py |
+| **Interpreter probe H2** | ui.runparamsdlg | ``[path, '-c', code]`` без shell; відхиляти не-файл | tests/test_interpreter_probe_h2.py |
+| **URL download H3** | editor.qpartwrap | лише http/https; timeout на urlopen; стеля байтів; worker thread | tests/test_url_download_h3.py |
+| **Brief token index H4** | parsers.source_spans | абсолютні позиції токенів один раз; бінарний пошук заголовка | tests/test_source_spans.py, tests/test_brief_positions.py, tests/conformance/test_brief_contract.py |
+| **Jedi worker H5** | autocomplete.jediworker + editor.texteditor | complete/signatures/definitions поза GUI; debounce/cancel; кеш префікса | tests/test_jedi_worker_h5.py |
+| **killAll deadline M7** | utils.runmanager | дедлайн очікування redirected процесів; повторний stop після timeout | tests/test_killall_deadline_m7.py |
+| **Exception HTML M6** | codimension.py exceptionHook | html.escape шляху і stack trace; truncated form закриває `</pre>` | tests/test_exception_html_m6.py |
+| **Web resource caps M4** | utils.webresourcecache | лише http/https; timeout і стеля байтів як H3; bounded wait; BackgroundTaskRegistry | tests/test_webresource_caps_m4.py |
+| **GitHub API cap M5** | cdmplugins.git.githubapi | чанкове читання успішного тіла і HTTPError зі стелею; overflow без розбору JSON | tests/test_github_api_cap_m5.py |
+| **TODO walk M2** | cdmplugins.todopanel.todoscanner | skip `.venv`/`.git`/кешів; стеля файлів і часу обходу | tests/test_todoscanner.py |
+| **TODO worker M3** | cdmplugins.todopanel.todopaneldriver | `sigFailed` замість порожнього списку; `deleteLater` worker і thread | tests/test_todopanel_driver_m3.py |
+| **Flow cache M8** | editor.flowuiwidget + utils.controlflowinfocache | clean файл читає controlFlowInfoCache; dirty лишає parse буфера | tests/test_flow_cache_m8.py |
+| **Analysis cache LRU M10** | utils.briefmodinfocache + controlflowinfocache | LRU стеля 256; `invalidate_analysis_caches('project')` чистить обидва | tests/test_analysis_cache_lru_m10.py |
+| **Docker e2e skip M9** | tests/test_docker_execution.py | skip, якщо `python:3.12-slim` немає і pull не вдався; argv-тести без змін | tests/test_docker_execution.py |
+| **MCP budget zero M11** | mcp_backend.policy | `0` = default, стелі walker лишаються | tests/test_mcp_walker_r238.py |
+| **Bandit medium M12** | .github/workflows/ci.yml | Bandit `-ll`; точковий `# nosec` для debuggee/k8s/SSH; smoke `CDM_SMOKE_HARD_EXIT=1` | tests/test_ci_bandit_m12.py, tests/test_qt_bootstrap_r279.py, tests/test_debugger_string_decode_h1.py |
+| **Disasm pyc M13** | analysis.disasm | `.pyc` через `with`; відмова marshal поза temp/проєктом/буфером | tests/test_disasm_pyc_m13.py |
+| **Docs SSH debug M1** | NOTES/FORK/ROADMAP + scripts/check_docs.py | SSH Debug/Profile як у README; gate на застаріле «SSH debug deferred» | tests/test_check_docs.py |
+| **Pylint 4 M14** | pyproject.toml + constraints.txt + .pylintrc | pylint 4.1.5; текстовий вивід драйвера; shim argv лишається | tests/test_pylint_upgrade_m14.py, tests/test_r197_smoke_wrapt.py |
+| **Dead abs_pos L1** | parsers.brief_ast + parsers.flow_ast | `_abs_pos` прибрано; позиції лишаються на SourceIndex/TokenIndex | tests/test_brief_positions.py, tests/conformance/test_flow_ui_coupling.py |
+| **MCP get_symbols L6** | mcp_backend.tools + core.symbol_index | фільтр file/kind без копії всього індексу; ліміт відповіді лишається | tests/test_mcp_get_symbols_l6.py, tests/test_mcp_r182.py |
 | **Legacy PyPI plugins R280** | pyproject / requirements* | Drop ``cdmgcplugin`` / ``cdmsysinfoplugin`` (no ``[Codimension]``; R225 gate); IDE GC built-in | tests/test_legacy_pypi_plugins_r280.py |
 | **Import resolve R281** | utils.importutils | Project PathFinder before IDE ``utils``/``core``; file-dir last; ``third_party/*/src``; skip in-tree pip hints | tests/test_importutils.py (r281_*) |
 | **Import diagram ImportWhat labels** | utils.importutils / diagram.importsdgm | ``import_label_text`` / ``join_connection_labels``; DOT labels never concat ``ImportWhat`` | tests/test_importutils.py (import_label_*, resolve_imports_what_*) |

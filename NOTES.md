@@ -25,8 +25,7 @@ Help у IDE: [doc/user/index.md](doc/user/index.md).
 **Project → Open remote project (SSH)...** / **Create remote project (SSH)...**
 (одразу під локальними New/Open). Connect + **Browse…** (remote file manager)
 для теки/скрипта/venv/docs — як локальний New project.
-Кеш: `~/.codimension3/remote-projects/`. Save → upload; **Run** на хості
-(debug по SSH ще немає).
+Кеш: `~/.codimension3/remote-projects/`. Save → upload; **Run** / **Debug** / **Profile** на хості.
 Докладно: [doc/user/ssh-remote-projects.md](doc/user/ssh-remote-projects.md),
 [doc/technology/ssh-remote-project.md](doc/technology/ssh-remote-project.md).
 
@@ -42,14 +41,11 @@ Help у IDE: [doc/user/index.md](doc/user/index.md).
 
 ## pylint / wrapt на Python 3.11+
 
-Bundled ``cdmplugins.pylint`` pulls ``pylint==2.5.3`` → `astroid==2.5` → `wrapt==1.12.1`
-(pin у `constraints.txt`, щоб `pip install -c` резолвився). Wrapt 1.12
-імпортує видалений `inspect.formatargspec`. **R197:** shim
-`codimension.inspect_compat` відновлює API при `import codimension` /
-старті IDE — окремий `pip install wrapt>=1.14 --no-deps` більше не потрібен.
-**R276:** `PylintDriver` запускає pylint через `python -c` +
-`pylint_python_argv` (shim **до** імпорту wrapt). Голий `python -m pylint`
-у subprocess IDE все ще падає на 3.11+ — це очікувано.
+Bundled ``cdmplugins.pylint`` pulls ``pylint==4.1.5`` (pin у `constraints.txt`).
+**M14:** стек astroid 4 більше не тягне wrapt 1.12. Shim
+`codimension.inspect_compat` лишається для старого wrapt на 3.11+.
+**R276:** `PylintDriver` і далі запускає pylint через `python -c` +
+`pylint_python_argv`. Голий `python -m pylint --version` на pylint 4 завершується успішно.
 
 ---
 

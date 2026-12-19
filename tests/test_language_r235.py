@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -64,6 +65,9 @@ def test_disk_cache_reloads_after_mtime_change(tmp_path: Path) -> None:
     first = store.resolve(uri)
     assert first is not None and first.text == "v1\n"
     path.write_text("v2\n", encoding="utf-8")
+    # Same-size rewrite can keep mtime_ns unchanged on this filesystem.
+    st = path.stat()
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
     second = store.resolve(uri)
     assert second is not None and second.text == "v2\n"
 

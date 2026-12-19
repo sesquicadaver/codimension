@@ -2,10 +2,9 @@
 # Baseline: pins must resolve on Python 3.10 (lowest CI matrix) through 3.13.
 # Regenerate: python3.10 scripts/generate_constraints.py  (prefer 3.10 interpreter)
 # Runtime metadata ranges stay in pyproject.toml / requirements*.txt
-# astroid 2.5 requires wrapt<1.13. R197: keep this pin so pip -c resolves;
-# runtime uses codimension.inspect_compat (formatargspec) — no wrapt --no-deps hack.
+# M14: pylint 4.1.5 / astroid 4.x. inspect_compat remains as a no-op shim on 3.11+.
 ast_serialize==0.6.0
-astroid==2.5
+astroid==4.3.4
 bandit==1.9.4
 bcrypt==5.0.0
 boolean.py==5.0
@@ -18,13 +17,14 @@ coverage==7.15.3
 cryptography==50.0.0
 cyclonedx-python-lib==11.11.0
 defusedxml==0.7.1
+dill==0.4.1
 filelock==3.32.2
 flake8==4.0.1
 gprof2dot==2025.4.14
 idna==3.18
 iniconfig==2.3.0
 invoke==3.0.3
-isort==4.3.21
+isort==9.0.2
 jaraco.classes==3.4.0
 jaraco.context==6.1.2
 jaraco.functools==4.6.0
@@ -60,7 +60,7 @@ pycodestyle==2.8.0
 pycparser==3.0
 pyflakes==2.4.0
 Pygments==2.20.0
-pylint==2.5.3
+pylint==4.1.5
 PyNaCl==1.6.2
 pyparsing==3.3.2
 PyQt5-Qt5==5.15.19
@@ -84,6 +84,7 @@ six==1.17.0
 sortedcontainers==2.4.0
 stevedore==5.8.0
 toml==0.10.2
+tomlkit==0.15.3
 tomli==2.4.1
 tomli_w==1.2.0
 tree-sitter-cpp==0.23.4

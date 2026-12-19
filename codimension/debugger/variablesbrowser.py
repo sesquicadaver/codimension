@@ -19,6 +19,8 @@
 
 """The debugger namespace viewer implementation"""
 
+import ast
+
 from ui.itemdelegates import NoOutlineHeightDelegate
 from ui.qt import QAbstractItemView, QHeaderView, QRegExp, Qt, QTreeWidget
 from utils.settings import Settings
@@ -52,6 +54,21 @@ TYPE_TO_INDICATORS = {
     "set": "{}",
     "frozenset": "{}",
 }
+
+
+def decode_debugger_string_repr(var_value: str) -> str | None:
+    """Decode a debuggee ``repr`` of a string without executing code.
+
+    Accept only a ``str`` literal. Any other payload, including a crafted
+    expression, returns ``None`` so the UI can show the raw protocol text.
+    """
+    try:
+        decoded = ast.literal_eval(var_value)
+    except (ValueError, SyntaxError, MemoryError, TypeError):
+        return None
+    if isinstance(decoded, str):
+        return decoded
+    return None
 
 
 class VariablesBrowser(QTreeWidget):
@@ -300,11 +317,12 @@ class VariablesBrowser(QTreeWidget):
             if RX_NONPRINTABLE.indexIn(varValue) != -1:
                 stringValue = varValue
             else:
-                try:
-                    stringValue = eval(varValue)
-                    displayType += " (chars: " + str(len(stringValue)) + ")"
-                except Exception:
+                decoded = decode_debugger_string_repr(varValue)
+                if decoded is None:
                     stringValue = varValue
+                else:
+                    stringValue = decoded
+                    displayType += " (chars: " + str(len(stringValue)) + ")"
             return self.__generateItem(parentItem, isGlobal, varName, stringValue, displayType)
 
         return self.__generateItem(parentItem, isGlobal, varName, varValue, displayType)

@@ -330,7 +330,7 @@ class DebugBase(object):
             sys.settrace(self.trace_dispatch)
 
         try:
-            exec(cmd, globalsDict, localsDict)
+            exec(cmd, globalsDict, localsDict)  # nosec B102
             atexit._run_exitfuncs()
             self._dbgClient.progTerminated(0)
         except SystemExit:

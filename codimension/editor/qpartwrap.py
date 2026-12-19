@@ -22,7 +22,7 @@
 import logging
 import os.path
 import re
-import socket
+import urllib.parse
 import urllib.request
 
 from editor.qutepart_compat import int_coords
@@ -31,14 +31,15 @@ from ui.qt import (
     QApplication,
     QBrush,
     QColor,
-    QCursor,
     QDesktopServices,
+    QObject,
     QPainter,
     QPalette,
     QPen,
     QRect,
     Qt,
     QTextCursor,
+    QThread,
     QUrl,
     pyqtSignal,
 )
@@ -49,6 +50,77 @@ from utils.settings import Settings
 
 WORD_AT_END_REGEXP = re.compile(r"\w+$")
 WORD_AT_START_REGEXP = re.compile(r"^\w+")
+
+DOWNLOAD_TIMEOUT_SEC = 5
+DOWNLOAD_MAX_BYTES = 2 * 1024 * 1024
+DOWNLOAD_CHUNK_BYTES = 64 * 1024
+_ALLOWED_DOWNLOAD_SCHEMES = frozenset({"http", "https"})
+
+
+class DownloadError(Exception):
+    """Raised when a selected URL cannot be fetched safely."""
+
+
+def normalize_download_url(text: str) -> str:
+    """Turn selected editor text into an absolute URL string."""
+    url = (text or "").strip()
+    if url.lower().startswith("www."):
+        url = "http://" + url
+    return url
+
+
+def download_url_bytes(
+    url: str,
+    *,
+    timeout: float = DOWNLOAD_TIMEOUT_SEC,
+    max_bytes: int = DOWNLOAD_MAX_BYTES,
+) -> bytes:
+    """Fetch ``url`` over http/https with a timeout and a hard byte cap.
+
+    Reads the body in chunks. Raises :class:`DownloadError` for a rejected
+    scheme, a timeout, or a payload larger than ``max_bytes``.
+    """
+    parsed = urllib.parse.urlparse(url)
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in _ALLOWED_DOWNLOAD_SCHEMES or not parsed.netloc:
+        raise DownloadError("Only http and https URLs can be downloaded")
+    try:
+        response = urllib.request.urlopen(url, timeout=timeout)  # nosec B310
+    except Exception as exc:
+        raise DownloadError(str(exc) or exc.__class__.__name__) from exc
+    try:
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = response.read(DOWNLOAD_CHUNK_BYTES)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise DownloadError("Download exceeded the byte limit")
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        response.close()
+
+
+class _UrlDownloadWorker(QObject):
+    """Fetch one URL off the GUI thread."""
+
+    sigFinished = pyqtSignal(str, bytes)
+    sigFailed = pyqtSignal(str, str)
+
+    def __init__(self, url: str):
+        QObject.__init__(self)
+        self.__url = url
+
+    def run(self) -> None:
+        """Download and emit bytes or an error message."""
+        try:
+            payload = download_url_bytes(self.__url)
+            self.sigFinished.emit(self.__url, payload)
+        except Exception as exc:
+            self.sigFailed.emit(self.__url, str(exc) or exc.__class__.__name__)
 
 
 class QutepartWrapper(Qutepart):
@@ -71,6 +143,8 @@ class QutepartWrapper(Qutepart):
         # Search/replace support
         self.__matchesCache = None
         self.textChanged.connect(self.__resetMatchCache)
+        self.__downloadThread = None
+        self.__downloadWorker = None
 
     def _drawIndentMarkersAndEdge(self, paintEventRect):
         """Draw indent markers; cast float mid-Y to int (no QPainter.drawLine patch).
@@ -384,27 +458,59 @@ class QutepartWrapper(Qutepart):
 
     def downloadAndShow(self):
         """Triggered when the user wants to download and see the file"""
-        url = self.selectedText.strip()
-        if url.lower().startswith("www."):
-            url = "http://" + url
-
-        oldTimeout = socket.getdefaulttimeout()
-        newTimeout = 5  # Otherwise the pause is too long
-        socket.setdefaulttimeout(newTimeout)
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-
+        url = normalize_download_url(self.selectedText)
         try:
-            response = urllib.request.urlopen(url)
-            content = decodeURLContent(response.read())
+            parsed = urllib.parse.urlparse(url)
+            if (parsed.scheme or "").lower() not in _ALLOWED_DOWNLOAD_SCHEMES or not parsed.netloc:
+                raise DownloadError("Only http and https URLs can be downloaded")
+        except DownloadError as exc:
+            self.__reportDownloadError(url, str(exc))
+            return
 
-            # The content has been read sucessfully
+        if self.__downloadThread is not None and self.__downloadThread.isRunning():
+            self.__reportDownloadError(url, "A download is already in progress")
+            return
+
+        self.__downloadWorker = _UrlDownloadWorker(url)
+        self.__downloadThread = QThread(self)
+        self.__downloadWorker.moveToThread(self.__downloadThread)
+        self.__downloadThread.started.connect(self.__downloadWorker.run)
+        self.__downloadWorker.sigFinished.connect(self.__onDownloadFinished)
+        self.__downloadWorker.sigFailed.connect(self.__onDownloadFailed)
+        self.__downloadWorker.sigFinished.connect(self.__downloadThread.quit)
+        self.__downloadWorker.sigFailed.connect(self.__downloadThread.quit)
+        self.__downloadWorker.sigFinished.connect(self.__downloadWorker.deleteLater)
+        self.__downloadWorker.sigFailed.connect(self.__downloadWorker.deleteLater)
+        self.__downloadThread.finished.connect(self.__downloadThread.deleteLater)
+        self.__downloadThread.finished.connect(self.__onDownloadThreadFinished)
+        self.__downloadThread.start()
+
+    def __reportDownloadError(self, url, message):
+        """Log a download failure and show it on the status bar when possible."""
+        text = "Error downloading '" + url + "': " + message
+        logging.error(text)
+        try:
+            GlobalData().mainWindow.showStatusBarMessage(text)
+        except Exception:
+            pass
+
+    def __onDownloadFinished(self, url, payload):
+        """Open the downloaded bytes in a new editor tab."""
+        try:
+            content = decodeURLContent(payload)
             mainWindow = GlobalData().mainWindow
             mainWindow.editorsManager().newTabClicked(content, os.path.basename(url))
         except Exception as exc:
-            logging.error("Error downloading '" + url + "'\n" + str(exc))
+            self.__reportDownloadError(url, str(exc))
 
-        QApplication.restoreOverrideCursor()
-        socket.setdefaulttimeout(oldTimeout)
+    def __onDownloadFailed(self, url, message):
+        """Handle a worker-side download error."""
+        self.__reportDownloadError(url, message)
+
+    def __onDownloadThreadFinished(self):
+        """Drop download worker references after the thread stops."""
+        self.__downloadWorker = None
+        self.__downloadThread = None
 
     def openInBrowser(self):
         """Triggered when a selected URL should be opened in a browser"""
@@ -904,11 +1010,16 @@ class QutepartWrapper(Qutepart):
         """True if download and show available"""
         selectedText = self.selectedText.strip()
         if "\n" not in selectedText and "\r" not in selectedText:
-            return selectedText.lower().startswith("http://") or selectedText.lower().startswith("www.")
+            lowered = selectedText.lower()
+            return lowered.startswith("http://") or lowered.startswith("https://") or lowered.startswith("www.")
         return False
 
     def terminate(self):
         """Cleans up memory"""
+        thread = self.__downloadThread
+        if thread is not None and thread.isRunning():
+            thread.quit()
+            thread.wait(DOWNLOAD_TIMEOUT_SEC * 1000)
         Qutepart.terminate(self)
         self.document().disconnect()
 

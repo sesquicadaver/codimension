@@ -265,7 +265,7 @@ class KubernetesExecutionTarget:
 
     def prepare_profile(self, request: ExecutionRequest) -> ExecutionPlan:
         """Return in-pod cProfile argv without submitting."""
-        outfile = request.profile_outfile or "/tmp/codimension-profile.out"
+        outfile = request.profile_outfile or "/tmp/codimension-profile.out"  # nosec B108
         inner = [self._python, "-m", "cProfile", "-o", outfile, request.script, *request.args]
         return self._plan("profile", inner, request)
 
@@ -286,7 +286,7 @@ class KubernetesExecutionTarget:
         if mode == "debug":
             container_cmd = [self._python, "-m", "pdb", request.script, *request.args]
         elif mode == "profile":
-            outfile = request.profile_outfile or "/tmp/codimension-profile.out"
+            outfile = request.profile_outfile or "/tmp/codimension-profile.out"  # nosec B108
             container_cmd = [self._python, "-m", "cProfile", "-o", outfile, request.script, *request.args]
         else:
             container_cmd = [self._python, request.script, *request.args]

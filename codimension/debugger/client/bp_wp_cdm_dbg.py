@@ -117,7 +117,7 @@ class Breakpoint:
         # Ignore count applies only to those bpt hits where the
         # condition evaluates to true.
         try:
-            val = eval(b.cond, frame.f_globals, frame.f_locals)
+            val = eval(b.cond, frame.f_globals, frame.f_locals)  # nosec B307
             if val:
                 if b.ignore > 0:
                     b.ignore -= 1
@@ -207,7 +207,7 @@ class Watch:
             if not b.enabled:
                 continue
             try:
-                val = eval(b.compiledCond, frame.f_globals, frame.f_locals)
+                val = eval(b.compiledCond, frame.f_globals, frame.f_locals)  # nosec B307
                 if b.created:
                     if frame in b.values:
                         continue

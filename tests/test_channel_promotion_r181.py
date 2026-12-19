@@ -33,6 +33,12 @@ def _purge_stubs():
         dirty = True
     if dirty:
         importlib.invalidate_caches()
+        # A deleted stub package must not leave real submodules detached in
+        # sys.modules; the next import would otherwise skip binding them.
+        for name in list(sys.modules):
+            parent, dot, _rest = name.partition(".")
+            if dot and parent in ("ui", "utils") and parent not in sys.modules:
+                del sys.modules[name]
         if str(_CODIM) not in sys.path:
             sys.path.insert(0, str(_CODIM))
     yield

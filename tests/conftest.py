@@ -18,9 +18,25 @@ if CODMENSION_DIR not in sys.path:
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
+def _bootstrap_qt_platform_plugins() -> None:
+    """Register PyQt5 platform plugins before any test constructs QApplication."""
+    try:
+        # CODMENSION_DIR is first on sys.path, so ``ui`` is the package name.
+        # Importing ``codimension.ui`` here would bind ``codimension`` to the
+        # inner ``codimension.py`` module and break later package imports.
+        from ui.qt_bootstrap import ensure_qt_platform_plugins
+    except ImportError:
+        return
+    ensure_qt_platform_plugins()
+
+
+_bootstrap_qt_platform_plugins()
+
+
 @pytest.fixture(scope="session")
 def qapp():
     """Single QApplication instance for widget/driver tests."""
+    _bootstrap_qt_platform_plugins()
     try:
         from ui.qt import QApplication
     except ImportError:

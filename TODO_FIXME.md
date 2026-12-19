@@ -2,8 +2,35 @@
 
 > **Мова / Language:** Українська | [English](TODO_FIXME.en.md)
 
-**Дата перевірки:** 2026-09-24 (статичний аудит @ `master@fdb29cad` / `codi-last.md`)  
+**Дата перевірки:** 2026-12-20 (лінійні виправлення за оглядом @ `master@7a956464`)  
 **Проєкт:** форк [SergeySatskiy/codimension](https://github.com/SergeySatskiy/codimension). Активний: https://github.com/sesquicadaver/codimension
+
+## Лінійні виправлення 2026-12-20 (огляд @ 7a956464)
+
+| ID | Проблема | Пріоритет | Статус |
+|----|----------|-----------|--------|
+| C1 | GUI/pytest: `QLibraryInfo` дає непридатний шлях плагінів на non-ASCII prefix | P0 | ✅ |
+| H1 | Debugger UI: `eval()` рядка змінної в процесі IDE | P1 | ✅ |
+| H2 | Run Parameters: перевірка інтерпретатора через `shell=True` | P1 | ✅ |
+| H3 | Download and show: необмежений `urlopen` у GUI без схеми/timeout | P1 | ✅ |
+| H4 | Brief parser: повторний `line_text`/`tok_abs` на кожен заголовок | P1 | ✅ |
+| H5 | Jedi complete/signatures/definitions синхронно в GUI | P1 | ✅ |
+| M7 | `killAll` на закритті IDE чекає процеси без дедлайну | P2 | ✅ |
+| M6 | Unhandled exception dialog вставляє текст винятку в HTML без екранування | P2 | ✅ |
+| M4 | Markdown web cache: необмежений `urlopen` без схеми/timeout/стелі | P2 | ✅ |
+| M5 | GitHub API читає тіло відповіді без стелі байтів | P2 | ✅ |
+| M2 | TODO scan_directory обходить `.venv`/`.git` без стелі файлів і часу | P2 | ✅ |
+| M3 | TODO worker ковтає виняток порожнім списком і не робить `deleteLater` | P2 | ✅ |
+| M8 | Flow UI завжди парсить буфер, навіть для незміненого файлу | P2 | ✅ |
+| M10 | Brief і flow кеші ростуть без стелі записів | P2 | ✅ |
+| M9 | Docker e2e падає, якщо образу немає і `docker pull` не вдався | P2 | ✅ |
+| M11 | `CDM_MCP_MAX_*=0` знімає стелі walker | P2 | ✅ |
+| M12 | CI Bandit лише high (`-lll`); smoke hard-exit лишається | P2 | ✅ |
+| M13 | `marshal.load` .pyc без `with` і без перевірки шляху | P2 | ✅ |
+| M1 | NOTES/FORK досі кажуть, що SSH debug deferred | P2 | ✅ |
+| M14 | Bundled pylint 2.5.3 застарів | P2 | ✅ |
+| L1 | Невикористані `_abs_pos` у brief_ast і flow_ast | P3 | ✅ |
+| L6 | MCP `get_symbols` копіює весь індекс перед фільтром | P3 | ✅ |
 
 ## Відкриті блокери (аудит 2026-09-24 @ fdb29cad)
 

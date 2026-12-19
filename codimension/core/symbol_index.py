@@ -20,7 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 from types import MappingProxyType
-from typing import Iterable, Iterator, Mapping, Optional, Sequence
+from typing import Iterable, Iterator, Mapping, Optional
 
 
 def _empty_extras() -> Mapping[str, str]:
@@ -222,9 +222,30 @@ class SymbolIndex:
         """Remove all records."""
         self._records.clear()
 
-    def symbols(self) -> Sequence[SymbolRecord]:
-        """Return an immutable snapshot of all records."""
-        return tuple(self._records)
+    def symbols(
+        self,
+        *,
+        file: Optional[str] = None,
+        kind: Optional[SymbolKind] = None,
+    ) -> Iterator[SymbolRecord]:
+        """Yield records without copying the index, optionally filtered.
+
+        ``file`` is an exact path match. ``kind`` matches ``SymbolRecord.kind``.
+        Callers that need a snapshot can wrap the iterator in ``tuple``.
+        """
+        kind_enum: Optional[SymbolKind]
+        if kind is None:
+            kind_enum = None
+        elif isinstance(kind, SymbolKind):
+            kind_enum = kind
+        else:
+            kind_enum = SymbolKind(kind)
+        for record in self._records:
+            if file is not None and record.file != file:
+                continue
+            if kind_enum is not None and record.kind is not kind_enum:
+                continue
+            yield record
 
     def by_name(self, name: str) -> tuple[SymbolRecord, ...]:
         """Return records whose unqualified ``name`` matches exactly."""

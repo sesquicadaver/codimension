@@ -2,7 +2,7 @@
 
 > **Language / Мова:** English | [Українська](ROADMAP.uk.md)
 
-**Current tip (docs sync):** `master@c629dfd4` (2026-08-28, P1 A201–A210 closed; queue R192+)  
+**Current tip (docs sync):** `master@7a956464` (2026-12-20, linear fixes from the review)  
 **Queue freeze baseline (historical):** `master@d8f2e786` (2026-08-06) — start of the linear R100+ rebuild  
 **Living Spec:** [doc/en/plugins/living-specification.md](doc/en/plugins/living-specification.md)  
 **Autopilot:** first `OPEN` row in **Active queue** (after empty [TODO_FIXME.md](TODO_FIXME.md))

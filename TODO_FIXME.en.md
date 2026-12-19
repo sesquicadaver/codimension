@@ -2,8 +2,35 @@
 
 > **Language / Мова:** English | [Українська](TODO_FIXME.md)
 
-**Last review:** 2026-09-24 (static audit @ `master@fdb29cad` / `codi-last.md`)  
+**Last review:** 2026-12-20 (linear fixes from review @ `master@7a956464`)  
 **Project:** fork of [SergeySatskiy/codimension](https://github.com/SergeySatskiy/codimension). Active: https://github.com/sesquicadaver/codimension
+
+## Linear fixes 2026-12-20 (review @ 7a956464)
+
+| ID | Issue | Priority | Status |
+|----|-------|----------|--------|
+| C1 | GUI/pytest: `QLibraryInfo` returns an unusable plugin path on a non-ASCII prefix | P0 | ✅ |
+| H1 | Debugger UI: `eval()` of a variable string runs in the IDE process | P1 | ✅ |
+| H2 | Run Parameters: interpreter probe uses `shell=True` | P1 | ✅ |
+| H3 | Download and show: unbounded GUI `urlopen` without scheme/timeout | P1 | ✅ |
+| H4 | Brief parser: repeated `line_text`/`tok_abs` per suite header | P1 | ✅ |
+| H5 | Jedi complete/signatures/definitions run synchronously on the GUI thread | P1 | ✅ |
+| M7 | `killAll` on IDE close waits for processes with no deadline | P2 | ✅ |
+| M6 | Unhandled exception dialog inserts exception text into HTML without escaping | P2 | ✅ |
+| M4 | Markdown web cache: unbounded `urlopen` without scheme/timeout/byte cap | P2 | ✅ |
+| M5 | GitHub API reads the response body with no byte cap | P2 | ✅ |
+| M2 | TODO `scan_directory` walks `.venv`/`.git` with no file or time cap | P2 | ✅ |
+| M3 | TODO worker swallows exceptions as an empty list and skips `deleteLater` | P2 | ✅ |
+| M8 | Flow UI always parses the buffer, even for an unmodified file | P2 | ✅ |
+| M10 | Brief and flow caches grow with no entry cap | P2 | ✅ |
+| M9 | Docker e2e fails when the image is missing and `docker pull` fails | P2 | ✅ |
+| M11 | `CDM_MCP_MAX_*=0` lifts walker caps | P2 | ✅ |
+| M12 | CI Bandit is high-only (`-lll`); smoke hard-exit stays | P2 | ✅ |
+| M13 | `.pyc` `marshal.load` without `with` and without a path check | P2 | ✅ |
+| M1 | NOTES/FORK still say SSH debug is deferred | P2 | ✅ |
+| M14 | Bundled pylint 2.5.3 is obsolete | P2 | ✅ |
+| L1 | Unused `_abs_pos` helpers in brief_ast and flow_ast | P3 | ✅ |
+| L6 | MCP `get_symbols` copies the whole index before filtering | P3 | ✅ |
 
 ## Open blockers (2026-09-24 audit @ fdb29cad)
 

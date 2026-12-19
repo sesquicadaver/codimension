@@ -1,3 +1,58 @@
+2026 Dec 20
+
+* C1: Qt plugin path falls back to ``realpath(PyQt5.__file__/Qt5/plugins)``
+  when ``QLibraryInfo`` returns a missing or garbled directory (non-ASCII
+  venv prefix); pytest ``conftest`` bootstraps plugins before ``QApplication``
+* H1: debugger variables browser decodes string ``repr`` with
+  ``ast.literal_eval`` and never ``eval``s protocol text in the IDE process
+* H2: Run Parameters interpreter probe uses argv ``[path, '-c', code]``
+  with ``shell=False`` and rejects missing or non-file paths
+* H3: editor Download and show allows only http/https, uses a per-request
+  timeout and byte cap, and fetches off the GUI thread
+* H4: brief/flow token index precomputes absolute token starts and finds
+  suite headers by binary search instead of rescanning with ``line_text``
+* H5: Jedi complete, signatures, and definitions run on a debounced worker
+  thread; the editor shows the previous prefix cache until the worker returns
+* M7: ``RunManager.killAll`` waits with a deadline and force-stops leftovers
+  so IDE close cannot hang on a stuck redirected process
+* M6: unhandled-exception dialog HTML-escapes the log path and stack trace
+  and closes the truncated ``<pre>`` block
+* M4: markdown web-resource cache allows only http/https, reads with the H3
+  timeout and byte cap, waits for retriever threads with a deadline, and
+  registers those threads in ``BackgroundTaskRegistry``
+* M5: GitHub API reads success and HTTPError bodies in chunks with a hard
+  cap and returns an error instead of parsing a truncated JSON document
+* M2: TODO directory scan skips venv, VCS, and cache trees and stops at a
+  file-count and wall-time cap
+* M3: TODO scan worker emits ``sigFailed`` on exceptions and schedules
+  ``deleteLater`` for the worker and thread after completion
+* M8: flow UI reads ``controlFlowInfoCache`` for an unmodified on-disk file
+  and keeps memory parse for a dirty buffer
+* M10: brief and control-flow caches evict the least recently used entry
+  after 256 paths; project invalidation still clears both caches
+* M9: Docker e2e skips when ``python:3.12-slim`` is missing and ``docker pull``
+  fails; argv contract tests stay unchanged
+* M11: MCP ``CDM_MCP_MAX_*=0`` is treated as the default budget and no longer
+  lifts walker caps
+* M12: CI Bandit gate is medium (`-ll`); reviewed debuggee/k8s/SSH findings
+  use targeted ``# nosec``; smoke keeps ``CDM_SMOKE_HARD_EXIT=1``
+* M13: disassembly opens ``.pyc`` with ``with`` and refuses ``marshal.load``
+  for files outside the IDE temp directory, settings, project, or source dir
+* M1: NOTES/FORK document SSH Debug and Profile; ``check_docs.py`` rejects
+  stale “SSH debug deferred” claims; ROADMAP tip is ``master@7a956464``
+* M14: bundled pylint is 4.1.5 with astroid 4; ``.pylintrc`` matches pylint 4;
+  the inspect shim stays for a leftover wrapt 1.12
+* L1: unused ``_abs_pos`` helpers removed from ``brief_ast`` and ``flow_ast``
+* L6: MCP ``get_symbols`` filters by file/kind while iterating the index
+  and keeps the existing response cap
+* Pytest collection restores ``utils`` after importutils/occurrences stubs so
+  later modules can import the real IDE packages
+* Lint-driver tests restore ``ui`` / ``utils`` / ``cdmplugins`` stubs after
+  each test; markdown and binfiles tests restore ``utils`` stubs after load;
+  channel-promotion stub purge also drops orphaned ``utils.*`` modules;
+  the disk-cache reload test bumps ``mtime_ns`` when a same-size rewrite
+  leaves it unchanged
+
 2026 Sep 25
 
 * Fix: import diagram graphviz labels coerce ``ImportWhat`` to ``.name``

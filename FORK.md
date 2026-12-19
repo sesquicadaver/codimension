@@ -48,7 +48,7 @@ Ruff, Mypy, Pytest, Coverage, Bandit, pip-audit, Ruff format, TODO panel, **Git*
 
 - `ExecutionTarget`: local / Docker / SSH / Kubernetes MVP
 - **SSH remote projects (UI):** Open/Create + SFTP Browse…; локальний кеш;
-  Save→upload; Run на хості (IDE debug deferred). Див.
+  Save→upload; Run / Debug / Profile на хості. Див.
   [doc/user/ssh-remote-projects.md](doc/user/ssh-remote-projects.md)
 - SymbolIndex, DependencyGraph, MetricProvider, OverlayLayer, risk score
 - CFG model + taint MVP; AI: Options → AI + ПКМ explain/suggest (`ai_ui` / `CDM_AI_UI`); provider+API key (default offline)

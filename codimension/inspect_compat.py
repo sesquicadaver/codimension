@@ -5,13 +5,12 @@
 # The license is described in the LICENSE file at the root directory.
 #
 
-"""Restore ``inspect.formatargspec`` so wrapt 1.12 (astroid 2.5) imports on 3.11+.
+"""Restore ``inspect.formatargspec`` when a legacy wrapt import still needs it.
 
-``pylint==2.5.3`` (bundled ``cdmplugins.pylint``) → ``astroid==2.5`` → ``wrapt<1.13``.
-That wrapt release does ``from inspect import formatargspec``, which was removed
-in Python 3.11. R197 keeps ``wrapt==1.12.1`` in ``constraints.txt`` (so
-``pip install -c`` resolves) and applies this shim instead of a manual
-``pip install wrapt>=1.14 --no-deps`` override.
+M14 ships ``pylint==4.1.5`` / ``astroid==4.x``, which no longer depend on
+wrapt 1.12. The shim stays so an older wrapt left in an environment still
+imports on Python 3.11+, and so ``pylint_python_argv`` keeps one subprocess
+entry point.
 """
 
 from __future__ import annotations

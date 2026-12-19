@@ -12,7 +12,23 @@ PARSERS_DIR = os.path.join(ROOT, "codimension", "parsers")
 
 
 def _load_importutils():
-    """Load importutils without the full IDE dependency chain (Qt-free)."""
+    """Load importutils without the full IDE dependency chain (Qt-free).
+
+    Stubs are removed afterwards so later test modules see the real ``utils``
+    package (collection order used to leave stub ``utils.run`` / ``fileutils``).
+    """
+    stub_keys = (
+        "parsers",
+        "parsers.brief_ast",
+        "cdmpyparser",
+        "utils",
+        "utils.fileutils",
+        "utils.globals",
+        "utils.run",
+        "utils.importutils",
+    )
+    saved = {key: sys.modules.get(key) for key in stub_keys}
+
     parsers_pkg = types.ModuleType("parsers")
     parsers_pkg.__path__ = [PARSERS_DIR]
     sys.modules["parsers"] = parsers_pkg
@@ -59,8 +75,15 @@ def _load_importutils():
     )
     module = importlib.util.module_from_spec(spec)
     sys.modules["utils.importutils"] = module
-    spec.loader.exec_module(module)
-    return module
+    try:
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        for key, prev in saved.items():
+            if prev is None:
+                sys.modules.pop(key, None)
+            else:
+                sys.modules[key] = prev
 
 
 _importutils = _load_importutils()

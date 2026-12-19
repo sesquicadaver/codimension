@@ -14,23 +14,36 @@ _BINFILES_PATH = os.path.join(UTILS_DIR, "binfiles.py")
 
 
 def _load_binfiles_module(hexdump_available=True):
-    """Load binfiles in isolation with mocked utils.globals."""
+    """Load binfiles in isolation with mocked utils.globals.
+
+    The loaded module keeps the stub ``GlobalData`` binding. ``sys.modules`` is
+    restored so a later stub purge cannot drop ``utils`` and leave a detached
+    ``utils.venvbootstrap``.
+    """
     mock_wrapper = MagicMock()
     mock_wrapper.hexdumpAvailable = hexdump_available
+    stub_keys = ("utils", "utils.globals", "utils.binfiles")
+    saved = {key: sys.modules.get(key) for key in stub_keys}
+    try:
+        utils_pkg = types.ModuleType("utils")
+        utils_pkg.__path__ = [UTILS_DIR]
+        sys.modules["utils"] = utils_pkg
 
-    utils_pkg = types.ModuleType("utils")
-    utils_pkg.__path__ = [UTILS_DIR]
-    sys.modules["utils"] = utils_pkg
+        globals_mod = types.ModuleType("utils.globals")
+        globals_mod.GlobalData = lambda: mock_wrapper
+        sys.modules["utils.globals"] = globals_mod
 
-    globals_mod = types.ModuleType("utils.globals")
-    globals_mod.GlobalData = lambda: mock_wrapper
-    sys.modules["utils.globals"] = globals_mod
-
-    spec = importlib.util.spec_from_file_location("utils.binfiles", _BINFILES_PATH)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["utils.binfiles"] = module
-    spec.loader.exec_module(module)
-    return module
+        spec = importlib.util.spec_from_file_location("utils.binfiles", _BINFILES_PATH)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["utils.binfiles"] = module
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        for key, prev in saved.items():
+            if prev is None:
+                sys.modules.pop(key, None)
+            else:
+                sys.modules[key] = prev
 
 
 def test_get_hexdump_unavailable():

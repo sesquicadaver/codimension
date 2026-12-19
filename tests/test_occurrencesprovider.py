@@ -14,7 +14,23 @@ SEARCH_DIR = os.path.join(ROOT, "codimension", "search")
 
 
 def _load_occurrences_modules():
-    """Import occurrencesprovider without pulling the full application stack."""
+    """Import occurrencesprovider without pulling the full application stack.
+
+    Stubs are removed afterwards so later test modules see the real packages.
+    """
+    stub_keys = (
+        "autocomplete",
+        "autocomplete.completelists",
+        "utils",
+        "utils.globals",
+        "utils.fileutils",
+        "cdmpyparser",
+        "search",
+        "search.resultprovideriface",
+        "search.searchsupport",
+        "search.occurrencesprovider",
+    )
+    saved = {key: sys.modules.get(key) for key in stub_keys}
     autocomplete = types.ModuleType("autocomplete")
     completelists = types.ModuleType("autocomplete.completelists")
     completelists.getOccurrences = lambda *_args, **_kwargs: []
@@ -60,7 +76,13 @@ def _load_occurrences_modules():
         sys.modules[module_name] = module
         spec.loader.exec_module(module)
 
-    return sys.modules["search.occurrencesprovider"]
+    provider = sys.modules["search.occurrencesprovider"]
+    for key, prev in saved.items():
+        if prev is None:
+            sys.modules.pop(key, None)
+        else:
+            sys.modules[key] = prev
+    return provider
 
 
 _occurrencesprovider = _load_occurrences_modules()

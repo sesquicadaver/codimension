@@ -23,7 +23,7 @@ def test_ensure_wrapt_compat_restores_formatargspec(monkeypatch) -> None:
 
 
 def test_wrapt_imports_after_compat() -> None:
-    """wrapt 1.12 must import after the shim (no pip --no-deps upgrade)."""
+    """wrapt must import after the shim (no pip --no-deps upgrade)."""
     from codimension.inspect_compat import ensure_wrapt_compat
 
     ensure_wrapt_compat()
@@ -31,7 +31,7 @@ def test_wrapt_imports_after_compat() -> None:
         if name == "wrapt" or name.startswith("wrapt."):
             del sys.modules[name]
     wrapt = importlib.import_module("wrapt")
-    assert wrapt.__version__.startswith("1.12")
+    assert wrapt.__version__
 
 
 def test_r276_pylint_python_argv_bootstraps_shim() -> None:
@@ -47,7 +47,7 @@ def test_r276_pylint_python_argv_bootstraps_shim() -> None:
 
 
 def test_r276_pylint_subprocess_version_ok() -> None:
-    """Bare ``python -m pylint`` fails on 3.12; wrapt-safe argv must succeed."""
+    """Pylint 4 starts without the wrapt 1.12 crash; shim argv still works."""
     from codimension.inspect_compat import pylint_python_argv
 
     bare = subprocess.run(
@@ -58,9 +58,8 @@ def test_r276_pylint_subprocess_version_ok() -> None:
         check=False,
         timeout=60,
     )
-    if sys.version_info >= (3, 11):
-        assert bare.returncode != 0
-        assert "formatargspec" in (bare.stderr + bare.stdout)
+    assert bare.returncode == 0, f"rc={bare.returncode}\nstdout:\n{bare.stdout}\nstderr:\n{bare.stderr}"
+    assert "pylint" in (bare.stdout + bare.stderr).lower()
 
     safe = subprocess.run(
         [sys.executable, *pylint_python_argv(["--version"])],

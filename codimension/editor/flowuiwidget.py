@@ -25,7 +25,6 @@ import uuid
 from math import ceil
 from timeit import default_timer as timer
 
-from cdmcfparser import getControlFlowFromMemory
 from diagram.depsdiagram import collectImportResolutions
 from diagram.depsvcanvas import DepsVirtualCanvas
 from flowui.cflowsettings import getCflowSettings
@@ -58,6 +57,7 @@ from ui.qt import (
     QWidget,
 )
 from ui.spacers import ToolBarExpandingSpacer, ToolBarVSpacer
+from utils.controlflowinfocache import control_flow_for_display
 from utils.dependency_overlay import ensure_dependency_overlay
 from utils.deployment_overlay import ensure_deployment_overlay
 from utils.diskvaluesrelay import getCollapsedGroups, getFilePosition, setCollapsedGroups
@@ -592,7 +592,7 @@ class FlowUIWidget(QWidget):
     def __processControlFlow(self):
         """Updates everything for the control flow"""
         start = timer()
-        cf = getControlFlowFromMemory(self.__editor.text)
+        cf = control_flow_for_display(self.__parentWidget, self.__editor.text)
         end = timer()
         if cf.errors:
             self.__navBar.updateInfoIcon(self.__navBar.STATE_BROKEN_UTD)

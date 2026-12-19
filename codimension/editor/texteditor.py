@@ -23,8 +23,9 @@ import logging
 import os.path
 from typing import cast
 
-from autocomplete.bufferutils import getContext
-from autocomplete.completelists import getCallSignatures, getCompletionList, getDefinitions, getOccurrences
+from autocomplete.bufferutils import getContext, getEditorTags
+from autocomplete.completelists import getOccurrences
+from autocomplete.jediworker import JediTaskDriver
 from cdmpyparser import getBriefModuleInfoFromMemory
 from core.document_snapshot import DocumentSnapshot
 from core.document_store import ResolutionStatus
@@ -100,6 +101,13 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         self.__inCompletion = False
         self.__completer.activated.connect(self.insertCompletion)
         self.__lastTabPosition = None
+        self.__jediDriver = JediTaskDriver(self)
+        self.__jediDriver.sigFinished.connect(self.__onJediFinished)
+        self.__jediDriver.sigFailed.connect(self.__onJediFailed)
+        self.__jediCachePrefix = None
+        self.__jediCacheWords = []
+        self.__jediCalltipShowMessage = True
+        self.__jediDefinitionMode = None
 
         # Calltip support
         self.__calltip = None
@@ -560,18 +568,20 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
             self.cursorPosition = line, 0
             self.ensureLineOnScreen(line)
 
-    def onAutoComplete(self):
-        """Triggered when ctrl+space or TAB is clicked"""
-        if self.isReadOnly():
-            return
+    def __jediSnapshot(self):
+        """Capture buffer text and cursor for a worker-thread Jedi request."""
+        line, pos = self.cursorPosition
+        fallback = list(getEditorTags(self))
+        return {
+            "text": self.text,
+            "fileName": self._parent.getFileName(),
+            "line": line,
+            "pos": pos,
+            "fallback": fallback,
+        }
 
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-        self.__inCompletion = True
-        self.__completionPrefix = self.getWordBeforeCursor()
-        words = getCompletionList(self, self._parent.getFileName())
-
-        QApplication.restoreOverrideCursor()
-
+    def __applyCompletionWords(self, words, preview=False):
+        """Show the completer for ``words`` using the current prefix."""
         if len(words) == 0:
             self.setFocus()
             self.__inCompletion = False
@@ -594,8 +604,11 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         if self.selectedText:
             self.clearSelection()
 
-        if count == 1:
+        if count == 1 and not preview:
             self.insertCompletion(self.__completer.currentCompletion())
+        elif count == 1 and preview:
+            self.__inCompletion = False
+            return
         else:
             cRectangle = self.cursorRect()
             cRectangle.setLeft(cRectangle.left() + self.viewport().x())
@@ -608,26 +621,28 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
             self.__lastTabPosition = None
         self.__inCompletion = False
 
+    def onAutoComplete(self):
+        """Triggered when ctrl+space or TAB is clicked"""
+        if self.isReadOnly():
+            return
+
+        self.__inCompletion = True
+        self.__completionPrefix = self.getWordBeforeCursor()
+        if not self.isPythonBuffer():
+            self.__applyCompletionWords(list(getEditorTags(self)))
+            return
+
+        if self.__jediCachePrefix == self.__completionPrefix and self.__jediCacheWords:
+            self.__applyCompletionWords(list(self.__jediCacheWords), preview=True)
+        self.__jediDriver.request("complete", self.__jediSnapshot())
+
     def onTagHelp(self):
         """Provides help for an item if available"""
         if not self.isPythonBuffer():
             return
 
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-        definitions = getDefinitions(self, self._parent.getFileName())
-        QApplication.restoreOverrideCursor()
-
-        parts = []
-        for definition in definitions:
-            header = "Type: " + definition[3]
-            if definition[5]:
-                header += "\nModule: " + definition[5]
-            parts.append(header + "\n\n" + definition[4])
-
-        if parts:
-            QToolTip.showText(self.mapToGlobal(self.cursorRect().bottomLeft()), "<pre>" + "\n\n".join(parts) + "</pre>")
-        else:
-            GlobalData().mainWindow.showStatusBarMessage("Definition is not found")
+        self.__jediDefinitionMode = "help"
+        self.__jediDriver.request("definitions", self.__jediSnapshot())
 
     def makeLineFirst(self):
         """Make the cursor line the first on the screen"""
@@ -686,18 +701,8 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         if not self.isPythonBuffer():
             return
 
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-        definitions = getDefinitions(self, self._parent.getFileName())
-        QApplication.restoreOverrideCursor()
-
-        if definitions:
-            if len(definitions) == 1:
-                GlobalData().mainWindow.openFile(definitions[0][0], definitions[0][1], definitions[0][2] + 1)
-            else:
-                if hasattr(self._parent, "importsBar"):
-                    self._parent.importsBar.showDefinitions(definitions)
-        else:
-            GlobalData().mainWindow.showStatusBarMessage("Definition is not found")
+        self.__jediDefinitionMode = "goto"
+        self.__jediDriver.request("definitions", self.__jediSnapshot())
 
     def onScopeBegin(self):
         """The user requested jumping to the current scope begin"""
@@ -715,27 +720,8 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         if not self.isPythonBuffer():
             return
 
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-        signatures = getCallSignatures(self, self._parent.getFileName())
-        QApplication.restoreOverrideCursor()
-
-        if not signatures:
-            if showMessage:
-                GlobalData().mainWindow.showStatusBarMessage("No calltip found")
-            return
-
-        # For the time being let's take only the first signature...
-        calltipParams = []
-        for param in signatures[0].params:
-            calltipParams.append(param.description[len(param.type) + 1 :])
-        calltip = signatures[0].name + "(" + ", ".join(calltipParams) + ")"
-
-        self.__calltip = Calltip(self)
-        self.__calltip.showCalltip(calltip, signatures[0].index)
-
-        line = signatures[0].bracket_start[0]
-        column = signatures[0].bracket_start[1]
-        self.__callPosition = self.mapToAbsPosition(line - 1, column)
+        self.__jediCalltipShowMessage = showMessage
+        self.__jediDriver.request("signatures", self.__jediSnapshot())
 
     def __resetCalltip(self):
         """Hides the calltip and resets how it was shown"""
@@ -757,23 +743,9 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
                 self.__resetCalltip()
                 return
 
-            QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-            signatures = getCallSignatures(self, self._parent.getFileName())
-            QApplication.restoreOverrideCursor()
-
-            if not signatures:
-                self.__resetCalltip()
-                return
-
-            line = signatures[0].bracket_start[0]
-            column = signatures[0].bracket_start[1]
-            callPosition = self.mapToAbsPosition(line - 1, column)
-
-            if callPosition != self.__callPosition:
-                self.__resetCalltip()
-            else:
-                # It is still the same call, check the commas
-                self.__calltip.highlightParameter(signatures[0].index)
+            self.__jediCalltipShowMessage = False
+            self.__jediDefinitionMode = "calltip-update"
+            self.__jediDriver.request("signatures", self.__jediSnapshot())
 
     def onOccurences(self):
         """The user requested a list of occurences (capability-driven, R242)."""
@@ -1125,6 +1097,7 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
 
         self.__completer.activated.disconnect(self.insertCompletion)
         self.__completer.deleteLater()
+        self.__jediDriver.shutdown()
 
         self.__calltipTimer.timeout.disconnect(self.__onCalltipTimer)
         self.__calltipTimer.deleteLater()
@@ -1146,6 +1119,85 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         self.hideCompleter()
         if hasattr(self._parent, "resizeBars"):
             self._parent.resizeBars()
+
+    def __onJediFinished(self, generation, kind, result):
+        """Apply a finished Jedi worker result on the GUI thread."""
+        if generation != self.__jediDriver.generation():
+            return
+        if kind == "complete":
+            words = list(result or [])
+            self.__jediCachePrefix = self.__completionPrefix
+            self.__jediCacheWords = words
+            self.__applyCompletionWords(words)
+            return
+        if kind == "definitions":
+            self.__applyDefinitions(list(result or []))
+            return
+        if kind == "signatures":
+            self.__applySignatures(list(result or []))
+
+    def __onJediFailed(self, generation, kind, message):
+        """Report a Jedi worker failure without blocking the GUI."""
+        if generation != self.__jediDriver.generation():
+            return
+        logging.error("jedi worker failed (%s): %s", kind, message)
+        if kind == "complete":
+            self.__applyCompletionWords(list(getEditorTags(self)))
+
+    def __applyDefinitions(self, definitions):
+        """Show or jump to Jedi definition records."""
+        mode = self.__jediDefinitionMode
+        self.__jediDefinitionMode = None
+        if mode == "help":
+            parts = []
+            for definition in definitions:
+                header = "Type: " + definition[3]
+                if definition[5]:
+                    header += "\nModule: " + definition[5]
+                parts.append(header + "\n\n" + definition[4])
+            if parts:
+                QToolTip.showText(
+                    self.mapToGlobal(self.cursorRect().bottomLeft()), "<pre>" + "\n\n".join(parts) + "</pre>"
+                )
+            else:
+                GlobalData().mainWindow.showStatusBarMessage("Definition is not found")
+            return
+        if definitions:
+            if len(definitions) == 1:
+                GlobalData().mainWindow.openFile(definitions[0][0], definitions[0][1], definitions[0][2] + 1)
+            else:
+                if hasattr(self._parent, "importsBar"):
+                    self._parent.importsBar.showDefinitions(definitions)
+        else:
+            GlobalData().mainWindow.showStatusBarMessage("Definition is not found")
+
+    def __applySignatures(self, signatures):
+        """Show or refresh a calltip from serialized Jedi signatures."""
+        if self.__jediDefinitionMode == "calltip-update":
+            self.__jediDefinitionMode = None
+            if not signatures or self.__calltip is None:
+                self.__resetCalltip()
+                return
+            line = signatures[0]["bracket_start"][0]
+            column = signatures[0]["bracket_start"][1]
+            callPosition = self.mapToAbsPosition(line - 1, column)
+            if callPosition != self.__callPosition:
+                self.__resetCalltip()
+            else:
+                self.__calltip.highlightParameter(signatures[0]["index"])
+            return
+
+        if not signatures:
+            if self.__jediCalltipShowMessage:
+                GlobalData().mainWindow.showStatusBarMessage("No calltip found")
+            return
+
+        calltip = signatures[0]["name"] + "(" + ", ".join(signatures[0]["params"]) + ")"
+        self.__calltip = Calltip(self)
+        self.__calltip.showCalltip(calltip, signatures[0]["index"])
+        line = signatures[0]["bracket_start"][0]
+        column = signatures[0]["bracket_start"][1]
+        self.__callPosition = self.mapToAbsPosition(line - 1, column)
 
     def getFileName(self):
         """Provides the currently edited file name"""

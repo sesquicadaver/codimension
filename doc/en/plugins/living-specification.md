@@ -4,8 +4,8 @@
 
 <!-- markdownlint-disable MD060 -->
 
-**Version:** 1.6  
-**Date:** 2026-08-14  
+**Version:** 1.7  
+**Date:** 2026-12-20  
 **Source:** [plugins-implementation-plan.md](plugins-implementation-plan.md)
 
 Requirements-to-module-to-tests matrix. Updated with every plugin change.
@@ -63,6 +63,28 @@ Requirements-to-module-to-tests matrix. Updated with every plugin change.
 | **Recent projects prune** | utils.settings + recentprojectsviewer + ui.filedialogs | Native dir pickers; QFileSystemModel completers; prune/clear recent `.cdm3` | tests/test_recent_projects_prune.py |
 | **Local deploy ctl** | scripts/codimension_ctl.sh + run_codimension.sh | install/uninstall for `.venv`; optional desktop; `--purge-config`; launch via run script | manual smoke after install |
 | **Qt plugins R279** | ui.qt_bootstrap + run_codimension.sh | ``QT_PLUGIN_PATH`` → PyQt5 ``Qt5/plugins``; restore cleared ``libraryPaths`` before QApplication | tests/test_qt_bootstrap_r279.py |
+| **Qt plugins C1** | ui.qt_bootstrap + tests/conftest.py + run_codimension.sh | If ``QLibraryInfo`` path has no ``platforms/``, fall back to ``realpath(PyQt5.__file__/Qt5/plugins)``; pytest bootstrap before QApplication | tests/test_qt_bootstrap_r279.py |
+| **Debugger string decode H1** | debugger.variablesbrowser | ``ast.literal_eval`` only for ``str``; no ``eval`` in the IDE process | tests/test_debugger_string_decode_h1.py |
+| **Interpreter probe H2** | ui.runparamsdlg | ``[path, '-c', code]`` without a shell; reject non-files | tests/test_interpreter_probe_h2.py |
+| **URL download H3** | editor.qpartwrap | http/https only; timeout on urlopen; byte cap; worker thread | tests/test_url_download_h3.py |
+| **Brief token index H4** | parsers.source_spans | token absolute positions once; binary search for suite headers | tests/test_source_spans.py, tests/test_brief_positions.py, tests/conformance/test_brief_contract.py |
+| **Jedi worker H5** | autocomplete.jediworker + editor.texteditor | complete/signatures/definitions off the GUI thread; debounce/cancel; prefix cache | tests/test_jedi_worker_h5.py |
+| **killAll deadline M7** | utils.runmanager | deadline while waiting for redirected processes; second stop after timeout | tests/test_killall_deadline_m7.py |
+| **Exception HTML M6** | codimension.py exceptionHook | html.escape of the path and stack trace; truncated form closes `</pre>` | tests/test_exception_html_m6.py |
+| **Web resource caps M4** | utils.webresourcecache | http/https only; H3 timeout and byte cap; bounded wait; BackgroundTaskRegistry | tests/test_webresource_caps_m4.py |
+| **GitHub API cap M5** | cdmplugins.git.githubapi | chunked read of success and HTTPError bodies with a hard cap; overflow is not parsed as JSON | tests/test_github_api_cap_m5.py |
+| **TODO walk M2** | cdmplugins.todopanel.todoscanner | skip `.venv`/`.git`/caches; file-count and wall-time caps | tests/test_todoscanner.py |
+| **TODO worker M3** | cdmplugins.todopanel.todopaneldriver | `sigFailed` instead of an empty list; `deleteLater` on worker and thread | tests/test_todopanel_driver_m3.py |
+| **Flow cache M8** | editor.flowuiwidget + utils.controlflowinfocache | clean file reads controlFlowInfoCache; dirty buffer still parsed from memory | tests/test_flow_cache_m8.py |
+| **Analysis cache LRU M10** | utils.briefmodinfocache + controlflowinfocache | LRU cap 256; `invalidate_analysis_caches('project')` clears both | tests/test_analysis_cache_lru_m10.py |
+| **Docker e2e skip M9** | tests/test_docker_execution.py | skip when `python:3.12-slim` is missing and pull fails; argv tests unchanged | tests/test_docker_execution.py |
+| **MCP budget zero M11** | mcp_backend.policy | `0` means the default; walker caps stay in force | tests/test_mcp_walker_r238.py |
+| **Bandit medium M12** | .github/workflows/ci.yml | Bandit `-ll`; targeted `# nosec` for debuggee/k8s/SSH; smoke `CDM_SMOKE_HARD_EXIT=1` | tests/test_ci_bandit_m12.py, tests/test_qt_bootstrap_r279.py, tests/test_debugger_string_decode_h1.py |
+| **Disasm pyc M13** | analysis.disasm | `.pyc` opened with `with`; refuse marshal outside temp/project/buffer | tests/test_disasm_pyc_m13.py |
+| **Docs SSH debug M1** | NOTES/FORK/ROADMAP + scripts/check_docs.py | SSH Debug/Profile matches README; gate on stale “SSH debug deferred” | tests/test_check_docs.py |
+| **Pylint 4 M14** | pyproject.toml + constraints.txt + .pylintrc | pylint 4.1.5; driver text output; shim argv stays | tests/test_pylint_upgrade_m14.py, tests/test_r197_smoke_wrapt.py |
+| **Dead abs_pos L1** | parsers.brief_ast + parsers.flow_ast | unused `_abs_pos` removed; positions stay on SourceIndex/TokenIndex | tests/test_brief_positions.py, tests/conformance/test_flow_ui_coupling.py |
+| **MCP get_symbols L6** | mcp_backend.tools + core.symbol_index | file/kind filter without copying the whole index; response cap stays | tests/test_mcp_get_symbols_l6.py, tests/test_mcp_r182.py |
 | **Legacy PyPI plugins R280** | pyproject / requirements* | Drop ``cdmgcplugin`` / ``cdmsysinfoplugin`` (no ``[Codimension]``; R225 gate); IDE GC built-in | tests/test_legacy_pypi_plugins_r280.py |
 | **Import resolve R281** | utils.importutils | Project PathFinder before IDE ``utils``/``core``; file-dir last; ``third_party/*/src``; skip in-tree pip hints | tests/test_importutils.py (r281_*) |
 | **Import diagram ImportWhat labels** | utils.importutils / diagram.importsdgm | ``import_label_text`` / ``join_connection_labels``; DOT labels never concat ``ImportWhat`` | tests/test_importutils.py (import_label_*, resolve_imports_what_*) |
