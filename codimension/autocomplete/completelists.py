@@ -166,6 +166,39 @@ def occurrences_from_snapshot(text, fileName, line, pos):
     return result
 
 
+def occurrences_from_disk(fileName, line, pos):
+    """Return occurrence records for a file on disk.
+
+    ``line`` is 1-based. ``pos`` is the 1-based column used by browser and
+    search-again callers; it is decremented when greater than zero, matching
+    ``getOccurrences(None, ...)``.
+    """
+    if pos is not None and pos > 0:
+        pos -= 1
+    try:
+        text = getFileContent(fileName)
+    except Exception as exc:
+        logging.error("Cannot read file " + fileName + ": " + str(exc))
+        return []
+    try:
+        script = getJediScript(text, fileName)
+        references = script.get_references(line=line, column=pos)
+    except Exception as exc:
+        logging.error("jedi library failed to provide usages: " + str(exc))
+        return []
+    result = []
+    for definition in references:
+        path = definition.module_path
+        result.append(
+            {
+                "name": definition.name,
+                "line": definition.line,
+                "module_path": str(path) if path else None,
+            }
+        )
+    return result
+
+
 def getOccurrences(editor, fileName, line=None, pos=None):
     """Provides occurences for the current editor position"""
     if editor is not None:

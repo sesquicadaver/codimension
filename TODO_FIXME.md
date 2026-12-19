@@ -39,6 +39,8 @@
 | GUI-DOT | Graphviz імпорт-діаграми в GUI-потоці | P2 | ✅ |
 | GUI-PARSE | Імпорт-діаграма качає `processEvents` під час розбору учасників | P2 | ✅ |
 | GUI-OCC | Python Jedi occurrences з WaitCursor у GUI | P2 | ✅ |
+| GUI-SCAN | Імпорт-діаграма сканує каталог у GUI-потоці | P2 | ✅ |
+| GUI-WHERE | Browser findWhereUsed з WaitCursor на дисковому Jedi | P2 | ✅ |
 
 ## Відкриті блокери (аудит 2026-09-24 @ fdb29cad)
 

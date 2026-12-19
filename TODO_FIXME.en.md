@@ -39,6 +39,8 @@
 | GUI-DOT | Import-diagram Graphviz layout on the GUI thread | P2 | ✅ |
 | GUI-PARSE | Import diagram pumps `processEvents` while parsing participants | P2 | ✅ |
 | GUI-OCC | Python Jedi occurrences with WaitCursor on the GUI thread | P2 | ✅ |
+| GUI-SCAN | Import-diagram directory scan blocks the GUI thread | P2 | ✅ |
+| GUI-WHERE | Browser findWhereUsed with WaitCursor on the disk Jedi path | P2 | ✅ |
 
 ## Open blockers (2026-09-24 audit @ fdb29cad)
 

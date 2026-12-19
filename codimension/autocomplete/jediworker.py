@@ -16,6 +16,7 @@ from __future__ import annotations
 from autocomplete.completelists import (
     completion_from_snapshot,
     definitions_from_snapshot,
+    occurrences_from_disk,
     occurrences_from_snapshot,
     signatures_from_snapshot,
 )
@@ -156,3 +157,105 @@ class JediTaskDriver(QObject):
         if generation != self.__generation:
             return
         self.sigFailed.emit(generation, kind, message)
+
+
+class _JediDiskWorker(QObject):
+    """Execute one disk Jedi occurrences request."""
+
+    sigFinished = pyqtSignal(int, object)
+    sigFailed = pyqtSignal(int, str)
+
+    def __init__(self, generation: int, payload: dict):
+        QObject.__init__(self)
+        self.__generation = generation
+        self.__payload = payload
+
+    def run(self) -> None:
+        """Read the file, resolve occurrences, and emit serializable records."""
+        try:
+            result = occurrences_from_disk(
+                self.__payload["fileName"],
+                self.__payload["line"],
+                self.__payload["pos"],
+            )
+            self.sigFinished.emit(self.__generation, result)
+        except Exception as exc:
+            self.sigFailed.emit(self.__generation, str(exc) or exc.__class__.__name__)
+
+
+class JediDiskLookupDriver(QObject):
+    """Disk Jedi occurrences driver for browser Find where used."""
+
+    sigFinished = pyqtSignal(int, object)
+    sigFailed = pyqtSignal(int, str)
+
+    def __init__(self, parent=None):
+        QObject.__init__(self, parent)
+        self.__generation: int = 0
+        self.__thread: QThread | None = None
+        self.__worker: _JediDiskWorker | None = None
+
+    def generation(self) -> int:
+        """Current request generation."""
+        return self.__generation
+
+    def request(self, payload: dict) -> int:
+        """Start a disk occurrences lookup and return the new generation id."""
+        self.__generation += 1
+        generation = self.__generation
+        previous = self.__thread
+        try:
+            previous_running = previous is not None and previous.isRunning()
+        except RuntimeError:
+            previous_running = False
+        if previous_running and previous is not None:
+            previous.quit()
+            previous.wait(200)
+        self.__worker = _JediDiskWorker(generation, payload)
+        self.__thread = QThread(self)
+        self.__worker.moveToThread(self.__thread)
+        self.__thread.started.connect(self.__worker.run)
+        self.__worker.sigFinished.connect(self.__onFinished)
+        self.__worker.sigFailed.connect(self.__onFailed)
+        self.__worker.sigFinished.connect(self.__thread.quit)
+        self.__worker.sigFailed.connect(self.__thread.quit)
+        self.__worker.sigFinished.connect(self.__worker.deleteLater)
+        self.__worker.sigFailed.connect(self.__worker.deleteLater)
+        self.__thread.finished.connect(self.__onThreadFinished)
+        self.__thread.start()
+        return generation
+
+    def cancel(self) -> None:
+        """Ignore in-flight results."""
+        self.__generation += 1
+
+    def shutdown(self, timeout_ms: int = 2000) -> None:
+        """Cancel and wait for the worker thread."""
+        self.cancel()
+        thread = self.__thread
+        try:
+            running = thread is not None and thread.isRunning()
+        except RuntimeError:
+            running = False
+        if running and thread is not None:
+            thread.quit()
+            thread.wait(max(0, int(timeout_ms)))
+        self.__worker = None
+        self.__thread = None
+
+    def __onThreadFinished(self) -> None:
+        """Drop worker references after the native thread has stopped."""
+        sender = self.sender()
+        if sender is self.__thread:
+            self.__worker = None
+            self.__thread = None
+
+    def __onFinished(self, generation: int, result: object) -> None:
+        if generation != self.__generation:
+            return
+        self.sigFinished.emit(generation, result)
+
+    def __onFailed(self, generation: int, message: str) -> None:
+        if generation != self.__generation:
+            return
+        self.sigFailed.emit(generation, message)

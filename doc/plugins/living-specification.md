@@ -92,6 +92,8 @@
 | **Import diagram Graphviz** | diagram.importsdgm | layout Graphviz у worker; сцена лишається на GUI | tests/test_import_diagram_layout_thread.py |
 | **Import diagram parse yield** | diagram.importsdgm | розбір учасників без `processEvents`; один файл на оберт циклу подій | tests/test_import_diagram_no_processevents.py |
 | **Jedi occurrences GUI** | autocomplete.jediworker + editor.texteditor | occurrences поза GUI; без WaitCursor | tests/test_jedi_occurrences_gui.py |
+| **Import diagram scan thread** | diagram.importsdgm + utils.fileutils | скан каталогу/проєкту поза GUI; той самий набір і порядок файлів | tests/test_import_diagram_scan_thread.py |
+| **Find where used GUI** | ui.mainwindow + autocomplete.jediworker | дисковий Jedi для браузерів поза GUI; без WaitCursor | tests/test_find_where_used_gui.py |
 | **Legacy PyPI plugins R280** | pyproject / requirements* | Drop ``cdmgcplugin`` / ``cdmsysinfoplugin`` (no ``[Codimension]``; R225 gate); IDE GC built-in | tests/test_legacy_pypi_plugins_r280.py |
 | **Import resolve R281** | utils.importutils | Project PathFinder before IDE ``utils``/``core``; file-dir last; ``third_party/*/src``; skip in-tree pip hints | tests/test_importutils.py (r281_*) |
 | **Import diagram ImportWhat labels** | utils.importutils / diagram.importsdgm | ``import_label_text`` / ``join_connection_labels``; DOT labels never concat ``ImportWhat`` | tests/test_importutils.py (import_label_*, resolve_imports_what_*) |

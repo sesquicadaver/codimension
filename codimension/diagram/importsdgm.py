@@ -22,6 +22,7 @@
 import logging
 import os
 import os.path
+import threading
 
 from cdmpyparser import getBriefModuleInfoFromMemory
 from ui.qt import (
@@ -40,7 +41,7 @@ from ui.qt import (
     QVBoxLayout,
     pyqtSignal,
 )
-from utils.fileutils import isPythonFile
+from utils.fileutils import isPythonFile, isPythonFileHeadless
 from utils.globals import GlobalData
 from utils.importutils import (
     collectOptionalImportNamesFromFiles,
@@ -72,6 +73,85 @@ def layout_import_graph(dot_source, dpi_x, dpi_y):
     graph = getGraphFromDescriptionData(dot_source)
     graph.normalize(dpi_x, dpi_y)
     return graph
+
+
+def collect_directory_python_files(root, should_cancel=None):
+    """Collect Python files under ``root`` in the same order as the GUI scan.
+
+    Directory listing order is preserved. Packaging artifacts are skipped with
+    the same rules as the previous in-dialog walk. ``isPythonFileHeadless``
+    keeps the Python classification without Qt icons.
+    """
+    files: list[str] = []
+    scan_root = os.path.realpath(root)
+
+    def _walk(path):
+        if should_cancel is not None and should_cancel():
+            return
+        at_root = False
+        try:
+            at_root = os.path.realpath(path.rstrip(os.path.sep)) == scan_root
+        except OSError:
+            at_root = False
+        for item in os.listdir(path):
+            if should_cancel is not None and should_cancel():
+                return
+            if is_packaging_artifact_basename(item, at_project_root=at_root):
+                continue
+            if os.path.isdir(path + item):
+                _walk(path + item + os.path.sep)
+                continue
+            if isPythonFileHeadless(path + item):
+                files.append(os.path.realpath(path + item))
+
+    _walk(scan_root + os.path.sep)
+    return files
+
+
+def collect_project_python_files(file_names, project_dir, should_cancel=None):
+    """Filter a project file snapshot to Python participants, preserving order."""
+    files: list[str] = []
+    seen: set[str] = set()
+    for fName in file_names:
+        if should_cancel is not None and should_cancel():
+            return files
+        if not isPythonFileHeadless(fName):
+            continue
+        if path_has_packaging_artifact(fName, project_dir):
+            continue
+        real = os.path.realpath(fName)
+        if real in seen:
+            continue
+        seen.add(real)
+        files.append(real)
+    return files
+
+
+class _ImportScanWorker(QObject):
+    """Directory or project participant scan for one import diagram."""
+
+    sigFinished = pyqtSignal(object)
+    sigFailed = pyqtSignal(str)
+
+    def __init__(self, what, path, file_names, project_dir, cancel_event):
+        QObject.__init__(self)
+        self.__what = what
+        self.__path = path
+        self.__fileNames = list(file_names or [])
+        self.__projectDir = project_dir
+        self.__cancel = cancel_event
+
+    def run(self):
+        """Scan participants off the GUI thread and emit the file list."""
+        try:
+            cancelled = self.__cancel.is_set
+            if self.__what == ImportsDiagramDialog.ProjectFiles:
+                files = collect_project_python_files(self.__fileNames, self.__projectDir, cancelled)
+            else:
+                files = collect_directory_python_files(self.__path, cancelled)
+            self.sigFinished.emit(files)
+        except Exception as exc:
+            self.sigFailed.emit(str(exc) or exc.__class__.__name__)
 
 
 class _ImportLayoutWorker(QObject):
@@ -501,6 +581,9 @@ class ImportsDiagramProgress(QDialog):
         self.scene = QGraphicsScene()
         self.__layoutThread = None
         self.__layoutWorker = None
+        self.__scanThread = None
+        self.__scanWorker = None
+        self.__scanCancel = threading.Event()
         self.__parseIndex = 0
 
         # Avoid pylint complains
@@ -546,6 +629,7 @@ class ImportsDiagramProgress(QDialog):
     def __onClose(self):
         """triggered when the close button is clicked"""
         self.__cancelRequest = True
+        self.__scanCancel.set()
         if not self.__inProgress:
             self.close()
 
@@ -558,44 +642,14 @@ class ImportsDiagramProgress(QDialog):
             return
 
         if self.__what == ImportsDiagramDialog.ProjectFiles:
-            self.__scanProjectDirs()
+            project = GlobalData().project
+            project_dir = project.getProjectDir() if project.isLoaded() else None
+            self.__participantFiles = collect_project_python_files(list(project.filesList), project_dir)
             return
 
         # This is a recursive directory
         self.__path = os.path.realpath(self.__path)
-        self.__scanDirForPythonFiles(self.__path + os.path.sep)
-
-    def __scanDirForPythonFiles(self, path):
-        """Scans the directory for the python files recursively"""
-        at_root = False
-        try:
-            at_root = os.path.realpath(path.rstrip(os.path.sep)) == os.path.realpath(self.__path)
-        except OSError:
-            at_root = False
-        for item in os.listdir(path):
-            if is_packaging_artifact_basename(item, at_project_root=at_root):
-                continue
-            if os.path.isdir(path + item):
-                self.__scanDirForPythonFiles(path + item + os.path.sep)
-                continue
-            if isPythonFile(path + item):
-                self.__participantFiles.append(os.path.realpath(path + item))
-
-    def __scanProjectDirs(self):
-        """Populates participant lists from the project files"""
-        project = GlobalData().project
-        project_dir = project.getProjectDir() if project.isLoaded() else None
-        seen: set[str] = set()
-        for fName in project.filesList:
-            if not isPythonFile(fName):
-                continue
-            if path_has_packaging_artifact(fName, project_dir):
-                continue
-            real = os.path.realpath(fName)
-            if real in seen:
-                continue
-            seen.add(real)
-            self.__participantFiles.append(real)
+        self.__participantFiles = collect_directory_python_files(self.__path)
 
     def __addBoxInfo(self, box, info):
         """Adds information to the given box if so configured"""
@@ -761,15 +815,68 @@ class ImportsDiagramProgress(QDialog):
         try:
             self.infoLabel.setText("Building the list of files to analyze...")
 
-            # Build the list of participating python files
-            self.__buildParticipants()
-            self.__projectImportDirs = GlobalData().project.getImportDirsAsAbsolutePaths()
+            if self.__what in [ImportsDiagramDialog.DirectoryFiles, ImportsDiagramDialog.ProjectFiles]:
+                self.__startParticipantScan()
+                return
 
+            # Single file / buffer: the participant list is one path.
+            self.__buildParticipants()
+            self.__beginParse()
+        except Exception as exc:
+            self.__failProgress(exc)
+
+    def __startParticipantScan(self):
+        """Collect directory or project participants off the GUI thread."""
+        project = GlobalData().project
+        project_dir = project.getProjectDir() if project.isLoaded() else None
+        file_names = list(project.filesList) if self.__what == ImportsDiagramDialog.ProjectFiles else []
+        scan_path = self.__path
+        if self.__what == ImportsDiagramDialog.DirectoryFiles:
+            scan_path = os.path.realpath(self.__path)
+            self.__path = scan_path
+        self.__scanCancel.clear()
+        self.__scanWorker = _ImportScanWorker(
+            self.__what,
+            scan_path,
+            file_names,
+            project_dir,
+            self.__scanCancel,
+        )
+        self.__scanThread = QThread(self)
+        self.__scanWorker.moveToThread(self.__scanThread)
+        self.__scanThread.started.connect(self.__scanWorker.run)
+        self.__scanWorker.sigFinished.connect(self.__onScanFinished)
+        self.__scanWorker.sigFailed.connect(self.__onScanFailed)
+        self.__scanWorker.sigFinished.connect(self.__scanThread.quit)
+        self.__scanWorker.sigFailed.connect(self.__scanThread.quit)
+        self.__scanWorker.sigFinished.connect(self.__scanWorker.deleteLater)
+        self.__scanWorker.sigFailed.connect(self.__scanWorker.deleteLater)
+        self.__scanThread.start()
+
+    def __onScanFailed(self, message):
+        """Close the progress dialog when the participant scan fails."""
+        self.__failProgress(Exception(message))
+
+    def __onScanFinished(self, files):
+        """Start parse after the worker returns the participant list."""
+        if not self.__inProgress:
+            return
+        if self.__cancelRequest:
+            QApplication.restoreOverrideCursor()
+            self.__inProgress = False
+            self.close()
+            return
+        self.__participantFiles = list(files or [])
+        self.__beginParse()
+
+    def __beginParse(self):
+        """Read import dirs and parse one participant per event-loop turn."""
+        try:
+            self.__projectImportDirs = GlobalData().project.getImportDirsAsAbsolutePaths()
             if self.__cancelRequest:
                 QApplication.restoreOverrideCursor()
                 self.close()
                 return
-
             self.progressBar.setRange(0, max(1, len(self.__participantFiles)))
             QTimer.singleShot(0, self.__parseNext)
         except Exception as exc:

@@ -60,6 +60,10 @@
   the GUI thread without re-entering the dialog
 * Python Jedi occurrences run on the Jedi worker; the editor does not set
   WaitCursor for that lookup
+* Import-diagram directory and project participant scans run off the GUI
+  thread and keep the same Python file set and order
+* Browser Find where used runs the disk Jedi lookup on a worker; the main
+  window does not set WaitCursor for that call
 * Pytest collection restores ``utils`` after importutils/occurrences stubs so
   later modules can import the real IDE packages
 * Lint-driver tests restore ``ui`` / ``utils`` / ``cdmplugins`` stubs after
