@@ -36,6 +36,7 @@ from search.occurrencesprovider import OccurrencesSearchProvider
 from search.searchsupport import ItemToSearchIn, getSearchItemIndex
 from ui.calltip import Calltip
 from ui.completer import CodeCompleter
+from ui.language_lookup import LanguageLookupDriver
 from ui.mainwindowtabwidgetbase import MainWindowTabWidgetBase
 from ui.qt import QAction, QApplication, QCursor, QEvent, QPlainTextEdit, Qt, QTextOption, QTimer, QToolTip, pyqtSignal
 from utils.diskvaluesrelay import getFileEncoding, setFileEncoding
@@ -108,6 +109,10 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         self.__jediCacheWords = []
         self.__jediCalltipShowMessage = True
         self.__jediDefinitionMode = None
+        self.__languageLookup = LanguageLookupDriver(self)
+        self.__languageLookup.sigFinished.connect(self.__onLanguageLookupFinished)
+        self.__languageLookup.sigFailed.connect(self.__onLanguageLookupFailed)
+        self.__languageLookupVersion = 0
 
         # Calltip support
         self.__calltip = None
@@ -690,19 +695,9 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
 
     def onGotoDefinition(self):
         """The user requested a jump to definition (capability-driven, R242)."""
-        locations = self.__language_definition_locations()
-        if locations:
-            self.__goto_symbol_locations(locations, empty_message="Definition is not found")
+        if self.__queue_language_lookup("definition"):
             return
-        if locations is not None and not self.isPythonBuffer():
-            GlobalData().mainWindow.showStatusBarMessage("Definition is not found")
-            return
-
-        if not self.isPythonBuffer():
-            return
-
-        self.__jediDefinitionMode = "goto"
-        self.__jediDriver.request("definitions", self.__jediSnapshot())
+        self.__goto_python_definition()
 
     def onScopeBegin(self):
         """The user requested jumping to the current scope begin"""
@@ -755,14 +750,19 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
             GlobalData().mainWindow.showStatusBarMessage("Please save the buffer and try again")
             return
 
-        locations = self.__language_reference_locations()
-        if locations:
-            self.__display_symbol_locations(locations, empty_message="No occurences found")
+        if self.__queue_language_lookup("references"):
             return
-        if locations is not None and not self.isPythonBuffer():
-            GlobalData().mainWindow.showStatusBarMessage("No occurences found")
-            return
+        self.__show_python_occurrences()
 
+    def __goto_python_definition(self):
+        """Fall back to the Jedi definition worker for a Python buffer."""
+        if not self.isPythonBuffer():
+            return
+        self.__jediDefinitionMode = "goto"
+        self.__jediDriver.request("definitions", self.__jediSnapshot())
+
+    def __show_python_occurrences(self):
+        """Show Jedi occurrences for a Python buffer."""
         if not self.isPythonBuffer():
             return
 
@@ -843,39 +843,73 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
             version=self.language_document_version(),
         )
 
-    def __language_definition_locations(self) -> tuple[SymbolLocation, ...] | None:
-        """Return controller definitions when DEFINITION is supported, else None."""
-        document = self.__language_document_snapshot()
-        if document is None:
-            return None
-        try:
-            ctrl = GlobalData().mainWindow.languageController
-        except Exception:
-            return None
-        if not ctrl.supports(document, LanguageCapability.DEFINITION):
-            return None
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-        try:
-            return cast(tuple[SymbolLocation, ...], ctrl.definition(document, self.absCursorPosition))
-        finally:
-            QApplication.restoreOverrideCursor()
+    def __queue_language_lookup(self, kind: str) -> bool:
+        """Queue a definition or references query when the language service supports it.
 
-    def __language_reference_locations(self) -> tuple[SymbolLocation, ...] | None:
-        """Return controller references when REFERENCES is supported, else None."""
+        The snapshot and capability check stay on the GUI thread. The controller
+        call runs on ``LanguageLookupDriver`` so the editor does not set a wait
+        cursor for the duration of the language-server request.
+        """
         document = self.__language_document_snapshot()
         if document is None:
-            return None
+            return False
         try:
             ctrl = GlobalData().mainWindow.languageController
         except Exception:
-            return None
-        if not ctrl.supports(document, LanguageCapability.REFERENCES):
-            return None
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-        try:
-            return cast(tuple[SymbolLocation, ...], ctrl.references(document, self.absCursorPosition))
-        finally:
-            QApplication.restoreOverrideCursor()
+            return False
+        capability = LanguageCapability.DEFINITION if kind == "definition" else LanguageCapability.REFERENCES
+        if not ctrl.supports(document, capability):
+            return False
+        self.__languageLookupVersion = self.language_document_version()
+        self.__languageLookup.request(
+            kind,
+            {
+                "controller": ctrl,
+                "document": document,
+                "offset": self.absCursorPosition,
+            },
+        )
+        return True
+
+    def __onLanguageLookupFinished(self, generation, kind, result):
+        """Apply definition or references after the worker returns."""
+        if generation != self.__languageLookup.generation():
+            return
+        if self.language_document_version() != self.__languageLookupVersion:
+            return
+        locations = cast(tuple[SymbolLocation, ...], tuple(result or ()))
+        if kind == "definition":
+            if locations:
+                self.__goto_symbol_locations(locations, empty_message="Definition is not found")
+                return
+            if not self.isPythonBuffer():
+                GlobalData().mainWindow.showStatusBarMessage("Definition is not found")
+                return
+            self.__goto_python_definition()
+            return
+        if locations:
+            self.__display_symbol_locations(locations, empty_message="No occurences found")
+            return
+        if not self.isPythonBuffer():
+            GlobalData().mainWindow.showStatusBarMessage("No occurences found")
+            return
+        self.__show_python_occurrences()
+
+    def __onLanguageLookupFailed(self, generation, kind, message):
+        """Report a language lookup failure and fall back for Python buffers."""
+        if generation != self.__languageLookup.generation():
+            return
+        logging.error("language lookup failed (%s): %s", kind, message)
+        if kind == "definition":
+            if self.isPythonBuffer():
+                self.__goto_python_definition()
+            else:
+                GlobalData().mainWindow.showStatusBarMessage("Definition is not found")
+            return
+        if self.isPythonBuffer():
+            self.__show_python_occurrences()
+        else:
+            GlobalData().mainWindow.showStatusBarMessage("No occurences found")
 
     def __goto_symbol_locations(
         self,
@@ -1098,6 +1132,7 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         self.__completer.activated.disconnect(self.insertCompletion)
         self.__completer.deleteLater()
         self.__jediDriver.shutdown()
+        self.__languageLookup.shutdown()
 
         self.__calltipTimer.timeout.disconnect(self.__onCalltipTimer)
         self.__calltipTimer.deleteLater()

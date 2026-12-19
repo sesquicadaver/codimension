@@ -39,8 +39,22 @@ from ui.qt import QImageReader
 from .config import DEFAULT_ENCODING
 from .pixmapcache import getIcon
 
-__QTSupportedImageFormats = [fmt.data().decode(DEFAULT_ENCODING) for fmt in QImageReader.supportedImageFormats()]
-VIEWABLE_IMAGE_MIMES = ["image/" + ext for ext in __QTSupportedImageFormats]
+# Filled on first use. ``QImageReader.supportedImageFormats()`` needs a live
+# Qt GUI application, so importing this module must not call it.
+__QTSupportedImageFormats: list[str] = []
+VIEWABLE_IMAGE_MIMES: list[str] = []
+__qtImageFormatsReady = False
+
+
+def ensureQtImageFormats():
+    """Load Qt-supported image extensions once, on first image query."""
+    global __qtImageFormatsReady
+    if __qtImageFormatsReady:
+        return
+    formats = [fmt.data().decode(DEFAULT_ENCODING) for fmt in QImageReader.supportedImageFormats()]
+    __QTSupportedImageFormats[:] = formats
+    VIEWABLE_IMAGE_MIMES[:] = ["image/" + ext for ext in formats]
+    __qtImageFormatsReady = True
 
 
 # NOTES
@@ -136,6 +150,7 @@ def isImageViewable(mime):
     """True if QT can show the image"""
     if mime is None:
         return False
+    ensureQtImageFormats()
     return mime in VIEWABLE_IMAGE_MIMES
 
 
@@ -457,6 +472,7 @@ def __getIcon(xmlSyntaxFile, mime, fBaseName):
     # This could be an image or compiled python or binary of some sort...
     # Or a text which does not need a syntax highlight
 
+    ensureQtImageFormats()
     if fileExtension in __QTSupportedImageFormats:
         return getIcon("filepixmap.png")
 
@@ -585,6 +601,7 @@ def getFileProperties(fName, checkForBrokenLink=True, skipCache=False):
     if syntaxFile is None:
         denied = False
         # Special case: this could be a QT supported image
+        ensureQtImageFormats()
         if fileExtension in __QTSupportedImageFormats:
             mime = "image/" + fileExtension
         elif "readme" in fBaseName.lower():

@@ -63,46 +63,39 @@ def safeUnlink(path):
 
 
 def getCodeDisassembly(code):
-    """Provides disassembly of a code object"""
+    """Provides disassembly of one code object, without nested objects."""
     fileLikeObject = StringIO()
-    dis.dis(code, file=fileLikeObject)
+    # depth=0 keeps nested bodies out of this listing. The recursive walk
+    # prints each code object once under its qualified name.
+    dis.dis(code, file=fileLikeObject, depth=0)
     fileLikeObject.seek(0)
     return fileLikeObject.read()
 
 
-# The objects which have already been disassembled
-DIS_OBJECTS: set[str] = set()
+def recursiveDisassembly(codeObject, name=None, seen=None):
+    """Disassemble ``codeObject`` and every nested code object once.
 
-DIS_PATTERN = "Disassembly of <code object "
-DIS_PATTERN_LEN = len(DIS_PATTERN)
+    ``seen`` holds ``id(codeObject)`` values for this walk only. Short
+    ``co_name`` values are not used as the visited key, so two methods named
+    ``helper`` in different classes both appear, and a later module in the
+    same process is not skipped because an earlier module used the same name.
+    """
+    if seen is None:
+        seen = set()
+    marker = id(codeObject)
+    if marker in seen:
+        return ""
+    seen.add(marker)
 
-
-def updateDisassembledNames(disassembly):
-    for line in disassembly.splitlines():
-        if line.startswith(DIS_PATTERN):
-            name = line[DIS_PATTERN_LEN:].split()[0]
-            DIS_OBJECTS.add(name)
-
-
-def recursiveDisassembly(codeObject, name=None):
-    """Disassemble recursively"""
-    if name is None:
-        what = "module"
-    else:
-        if name in DIS_OBJECTS:
-            return ""
-        what = name
-
+    what = "module" if name is None else name
     disassembly = getCodeDisassembly(codeObject)
-    updateDisassembledNames(disassembly)
-
     res = "\n\nDisassembly of " + what + ":\n" + disassembly
     for item in codeObject.co_consts:
         if isinstance(item, CodeType):
             itemName = item.co_name
             if name:
                 itemName = name + "." + itemName
-            res += recursiveDisassembly(item, itemName)
+            res += recursiveDisassembly(item, itemName, seen)
     return res
 
 
@@ -195,9 +188,7 @@ def getCompiledfileDisassembled(pycPath, pyPath, optimization, forBuffer=False):
     props.append(("Python module", pyPath + bufferSpec))
     props.append(("Optimization", optToString(optimization)))
 
-    DIS_OBJECTS.clear()
     disassembly = recursiveDisassembly(code)
-    DIS_OBJECTS.clear()
 
     return props, disassembly
 

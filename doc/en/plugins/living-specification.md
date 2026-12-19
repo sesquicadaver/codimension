@@ -85,6 +85,11 @@ Requirements-to-module-to-tests matrix. Updated with every plugin change.
 | **Pylint 4 M14** | pyproject.toml + constraints.txt + .pylintrc | pylint 4.1.5; driver text output; shim argv stays | tests/test_pylint_upgrade_m14.py, tests/test_r197_smoke_wrapt.py |
 | **Dead abs_pos L1** | parsers.brief_ast + parsers.flow_ast | unused `_abs_pos` removed; positions stay on SourceIndex/TokenIndex | tests/test_brief_positions.py, tests/conformance/test_flow_ui_coupling.py |
 | **MCP get_symbols L6** | mcp_backend.tools + core.symbol_index | file/kind filter without copying the whole index; response cap stays | tests/test_mcp_get_symbols_l6.py, tests/test_mcp_r182.py |
+| **K8s profile outfile L3** | utils.k8s_execution | unique name under job `cwd`; argv and job stub match | tests/test_k8s_profile_outfile_l3.py |
+| **Disasm same-name L4** | analysis.disasm | walk keyed by `id(code)`; `dis.dis(..., depth=0)`; equal short names stay visible | tests/test_disasm_same_name_l4.py, tests/test_disasm_pyc_m13.py |
+| **Qt image formats L5** | utils.fileutils | `supportedImageFormats` only on the first image query | tests/test_fileutils_image_formats_l5.py |
+| **Language lookup GUI** | ui.language_lookup + editor.texteditor | definition/references off the GUI thread; no WaitCursor for the LSP call | tests/test_language_lookup_gui.py |
+| **Import diagram Graphviz** | diagram.importsdgm | Graphviz layout on a worker; scene build stays on the GUI thread | tests/test_import_diagram_layout_thread.py |
 | **Legacy PyPI plugins R280** | pyproject / requirements* | Drop ``cdmgcplugin`` / ``cdmsysinfoplugin`` (no ``[Codimension]``; R225 gate); IDE GC built-in | tests/test_legacy_pypi_plugins_r280.py |
 | **Import resolve R281** | utils.importutils | Project PathFinder before IDE ``utils``/``core``; file-dir last; ``third_party/*/src``; skip in-tree pip hints | tests/test_importutils.py (r281_*) |
 | **Import diagram ImportWhat labels** | utils.importutils / diagram.importsdgm | ``import_label_text`` / ``join_connection_labels``; DOT labels never concat ``ImportWhat`` | tests/test_importutils.py (import_label_*, resolve_imports_what_*) |

@@ -31,6 +31,12 @@
 | M14 | Bundled pylint 2.5.3 is obsolete | P2 | ✅ |
 | L1 | Unused `_abs_pos` helpers in brief_ast and flow_ast | P3 | ✅ |
 | L6 | MCP `get_symbols` copies the whole index before filtering | P3 | ✅ |
+| L2 | `NotImplementedError`/`pass` in wizard, debuggee resolver, lint driver | P3 | subclass contract, not a stub |
+| L3 | K8s profile default `/tmp/codimension-profile.out` | P3 | ✅ |
+| L4 | `recursiveDisassembly` and global `DIS_OBJECTS` keyed by short names | P3 | ✅ |
+| L5 | `fileutils` calls `QImageReader.supportedImageFormats()` at import | P3 | ✅ |
+| GUI-DEF | Language definition/references with WaitCursor on the GUI thread | P2 | ✅ |
+| GUI-DOT | Import-diagram Graphviz layout on the GUI thread | P2 | ✅ |
 
 ## Open blockers (2026-09-24 audit @ fdb29cad)
 

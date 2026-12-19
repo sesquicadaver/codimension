@@ -32,10 +32,13 @@ from ui.qt import (
     QGraphicsPixmapItem,
     QGraphicsScene,
     QLabel,
+    QObject,
     QProgressBar,
     Qt,
+    QThread,
     QTimer,
     QVBoxLayout,
+    pyqtSignal,
 )
 from utils.fileutils import isPythonFile
 from utils.globals import GlobalData
@@ -62,6 +65,33 @@ from .importsdgmgraphics import (
     ImportsDgmUnknownModule,
 )
 from .plaindotparser import getGraphFromDescriptionData
+
+
+def layout_import_graph(dot_source, dpi_x, dpi_y):
+    """Run Graphviz and normalize the graph. Safe to call off the GUI thread."""
+    graph = getGraphFromDescriptionData(dot_source)
+    graph.normalize(dpi_x, dpi_y)
+    return graph
+
+
+class _ImportLayoutWorker(QObject):
+    """Graphviz layout for one import diagram."""
+
+    sigFinished = pyqtSignal(object)
+    sigFailed = pyqtSignal(str)
+
+    def __init__(self, dot_source, dpi_x, dpi_y):
+        QObject.__init__(self)
+        self.__dot = dot_source
+        self.__dpiX = dpi_x
+        self.__dpiY = dpi_y
+
+    def run(self):
+        """Layout the diagram and emit the normalized graph."""
+        try:
+            self.sigFinished.emit(layout_import_graph(self.__dot, self.__dpiX, self.__dpiY))
+        except Exception as exc:
+            self.sigFailed.emit(str(exc) or exc.__class__.__name__)
 
 
 class DgmConnection:
@@ -469,6 +499,8 @@ class ImportsDiagramProgress(QDialog):
 
         self.dataModel = ImportDiagramModel()
         self.scene = QGraphicsScene()
+        self.__layoutThread = None
+        self.__layoutWorker = None
 
         # Avoid pylint complains
         self.progressBar = None
@@ -759,25 +791,50 @@ class ImportsDiagramProgress(QDialog):
             self.__projectImportDirs = None
             self.__projectImportsCache = None
 
-            # Generating the graphviz layout
+            # Graphviz runs off the GUI thread; the scene is built when it returns.
             self.infoLabel.setText("Generating layout using graphviz...")
-            QApplication.processEvents()
+            self.__startLayout(self.dataModel.toGraphviz(), self.physicalDpiX(), self.physicalDpiY())
+            return
+        except Exception as exc:
+            QApplication.restoreOverrideCursor()
+            logging.error(str(exc))
+            self.__inProgress = False
+            self.__onClose()
+            return
 
-            graph = getGraphFromDescriptionData(self.dataModel.toGraphviz())
-            graph.normalize(self.physicalDpiX(), self.physicalDpiY())
-            QApplication.processEvents()
-            if self.__cancelRequest:
-                QApplication.restoreOverrideCursor()
+    def __startLayout(self, dot_source, dpi_x, dpi_y):
+        """Start Graphviz layout on a worker thread."""
+        self.__layoutWorker = _ImportLayoutWorker(dot_source, dpi_x, dpi_y)
+        self.__layoutThread = QThread(self)
+        self.__layoutWorker.moveToThread(self.__layoutThread)
+        self.__layoutThread.started.connect(self.__layoutWorker.run)
+        self.__layoutWorker.sigFinished.connect(self.__onLayoutFinished)
+        self.__layoutWorker.sigFailed.connect(self.__onLayoutFailed)
+        self.__layoutWorker.sigFinished.connect(self.__layoutThread.quit)
+        self.__layoutWorker.sigFailed.connect(self.__layoutThread.quit)
+        self.__layoutWorker.sigFinished.connect(self.__layoutWorker.deleteLater)
+        self.__layoutWorker.sigFailed.connect(self.__layoutWorker.deleteLater)
+        self.__layoutThread.start()
+
+    def __onLayoutFailed(self, message):
+        """Close the progress dialog when Graphviz layout fails."""
+        QApplication.restoreOverrideCursor()
+        logging.error(message)
+        self.__inProgress = False
+        self.__onClose()
+
+    def __onLayoutFinished(self, graph):
+        """Build the graphics scene on the GUI thread after Graphviz returns."""
+        if self.__cancelRequest:
+            QApplication.restoreOverrideCursor()
+            if self.dataModel is not None:
                 self.dataModel.clear()
-                self.close()
-                return
-
-            # Generate graphics scene
+            self.__inProgress = False
+            self.close()
+            return
+        try:
             self.infoLabel.setText("Generating graphics scene...")
-            QApplication.processEvents()
             self.__buildGraphicsScene(graph)
-
-            # Clear the data model
             self.dataModel = None
         except Exception as exc:
             QApplication.restoreOverrideCursor()
@@ -788,7 +845,6 @@ class ImportsDiagramProgress(QDialog):
 
         QApplication.restoreOverrideCursor()
         self.infoLabel.setText("Done")
-        QApplication.processEvents()
         self.__inProgress = False
 
         if self.__allImportErrors:

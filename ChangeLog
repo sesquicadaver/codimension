@@ -45,6 +45,16 @@
 * L1: unused ``_abs_pos`` helpers removed from ``brief_ast`` and ``flow_ast``
 * L6: MCP ``get_symbols`` filters by file/kind while iterating the index
   and keeps the existing response cap
+* L3: k8s profile uses a unique outfile under the job workspace instead of
+  the shared ``/tmp/codimension-profile.out``
+* L4: disassembly walks code objects by identity and prints each nested
+  object once, so two methods with the same short name both appear
+* L5: ``fileutils`` loads Qt image formats on the first image query, not
+  at import
+* Language definition and references run on a worker thread; the editor
+  does not set WaitCursor for that language-server call
+* Import-diagram Graphviz layout runs off the GUI thread; the graphics
+  scene is still built on the GUI thread
 * Pytest collection restores ``utils`` after importutils/occurrences stubs so
   later modules can import the real IDE packages
 * Lint-driver tests restore ``ui`` / ``utils`` / ``cdmplugins`` stubs after

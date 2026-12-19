@@ -31,6 +31,12 @@
 | M14 | Bundled pylint 2.5.3 застарів | P2 | ✅ |
 | L1 | Невикористані `_abs_pos` у brief_ast і flow_ast | P3 | ✅ |
 | L6 | MCP `get_symbols` копіює весь індекс перед фільтром | P3 | ✅ |
+| L2 | `NotImplementedError`/`pass` у wizard, debuggee resolver, lint driver | P3 | контракт підкласів, не заглушка |
+| L3 | K8s profile default `/tmp/codimension-profile.out` | P3 | ✅ |
+| L4 | `recursiveDisassembly` і глобальний `DIS_OBJECTS` за короткими іменами | P3 | ✅ |
+| L5 | `fileutils` кличе `QImageReader.supportedImageFormats()` на імпорті | P3 | ✅ |
+| GUI-DEF | Language definition/references з WaitCursor у GUI | P2 | ✅ |
+| GUI-DOT | Graphviz імпорт-діаграми в GUI-потоці | P2 | ✅ |
 
 ## Відкриті блокери (аудит 2026-09-24 @ fdb29cad)
 
