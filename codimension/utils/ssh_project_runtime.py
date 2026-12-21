@@ -762,7 +762,7 @@ def _exec_remote(
             raise RuntimeError("SSH transport missing after connect")
         channel = transport.open_session()
         channel.settimeout(_POLL_INTERVAL_SEC)
-        channel.exec_command(remote)
+        channel.exec_command(remote)  # nosec B601
         out = bytearray()
         err = bytearray()
         out_trunc = False

@@ -30,6 +30,7 @@ It performs necessery initialization and starts the Qt main loop.
 
 import datetime
 import gc
+import html
 import logging
 import os
 import os.path
@@ -60,7 +61,7 @@ if sys.version_info >= (3, 12) and "imp" not in sys.modules:
 
     sys.modules["imp"] = _imp_shim
 
-# R197: wrapt 1.12 (pylint 2.5.3 stack) needs inspect.formatargspec on 3.11+
+# R197/M14: keep the formatargspec shim; pylint 4 no longer requires wrapt 1.12
 import inspect_compat as _inspect_shim  # noqa: E402
 
 _inspect_shim.ensure_wrapt_compat()
@@ -372,6 +373,35 @@ class CodimensionUILauncher:
         write_crash_context()
 
 
+def format_unhandled_exception_html(saved_ok, excpt_file_name, fatal, stack_trace_string):
+    """Build the HTML body for the unhandled-exception dialog.
+
+    Exception text and the stack trace are escaped so markup in the message
+    stays text. The 32-line truncated form closes ``<pre>`` correctly.
+    """
+    escaped_path = html.escape(excpt_file_name)
+    message = "<html><body>"
+    if saved_ok:
+        message += "Stack trace and log window content saved in " + escaped_path + ".<br>"
+    else:
+        message += "Failed to save stack trace and log window content in " + escaped_path + ".<br>"
+
+    if not fatal:
+        message += (
+            "This error was contained; Codimension will keep running. "
+            "Save your work and restart if the UI looks unstable.<br>"
+        )
+
+    lines = stack_trace_string.split("\n")
+    if len(lines) > 32:
+        escaped_trace = html.escape("\n".join(lines[:32]))
+        message += "First 32 lines of the stack trace (the rest is truncated):<pre>" + escaped_trace + "</pre>"
+    else:
+        message += "Stack trace:" + "<pre>" + html.escape(stack_trace_string) + "</pre>"
+    message += "</body></html>"
+    return message
+
+
 def exceptionHook(excType, excValue, tracebackObj):
     """Catches unhandled exceptions with R272 containment.
 
@@ -435,26 +465,7 @@ def exceptionHook(excType, excValue, tracebackObj):
     # Display the message as a QT modal dialog box if the application
     # has started
     if globalData.application is not None:
-        message = "<html><body>"
-        if savedOK:
-            message += "Stack trace and log window content saved in " + excptFileName + ".<br>"
-        else:
-            message += "Failed to save stack trace and log window content in " + excptFileName + ".<br>"
-
-        if not fatal:
-            message += (
-                "This error was contained; Codimension will keep running. "
-                "Save your work and restart if the UI looks unstable.<br>"
-            )
-
-        lines = stackTraceString.split("\n")
-        if len(lines) > 32:
-            message += (
-                "First 32 lines of the stack trace (the rest is truncated):<pre>" + "\n".join(lines[:32]) + "<pre>"
-            )
-        else:
-            message += "Stack trace:" + "<pre>" + stackTraceString + "</pre>"
-        message += "</body></html>"
+        message = format_unhandled_exception_html(savedOK, excptFileName, fatal, stackTraceString)
         title = ("Unhandled exception (continuing): " if not fatal else "Unhandled exception: ") + error
         if fatal:
             QMessageBox.critical(None, title, message)

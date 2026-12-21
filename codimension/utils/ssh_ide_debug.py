@@ -489,7 +489,7 @@ def _exec_argv(
     channel_timeout = float(timeout_sec) if timeout_sec > 0 else None
     if channel_timeout is not None:
         channel.settimeout(channel_timeout)
-    channel.exec_command(cmd)
+    channel.exec_command(cmd)  # nosec B601
     deadline = time.monotonic() + channel_timeout if channel_timeout is not None else None
     interval = max(0.01, float(poll_interval))
     try:

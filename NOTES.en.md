@@ -26,8 +26,7 @@ IDE Help: [doc/user/index.md](doc/user/index.md).
 **Project → Open remote project (SSH)...** / **Create remote project (SSH)...**
 (directly under local New/Open). Connect + **Browse…** (remote file manager)
 for dir/script/venv/docs — same fields as local New project.
-Cache: `~/.codimension3/remote-projects/`. Save → upload; **Run** on host
-(SSH debug deferred).
+Cache: `~/.codimension3/remote-projects/`. Save → upload; **Run** / **Debug** / **Profile** on host.
 User guide: [doc/user/ssh-remote-projects.md](doc/user/ssh-remote-projects.md).
 Technology: [doc/technology/ssh-remote-project.md](doc/technology/ssh-remote-project.md).
 
@@ -43,14 +42,11 @@ results in **AI Result** (Save); **AI Chat** is an on-demand panel.
 
 ## pylint / wrapt on Python 3.11+
 
-Bundled ``cdmplugins.pylint`` pulls ``pylint==2.5.3`` → `astroid==2.5` → `wrapt==1.12.1`
-(pinned in `constraints.txt` so `pip install -c` resolves). Wrapt 1.12 imports
-removed `inspect.formatargspec`. **R197:** `codimension.inspect_compat`
-restores the API on `import codimension` / IDE startup — no
-`pip install wrapt>=1.14 --no-deps` override.
-**R276:** `PylintDriver` launches pylint via `python -c` +
-`pylint_python_argv` (shim **before** wrapt import). Bare `python -m pylint`
-in an IDE subprocess still fails on 3.11+ — that is expected.
+Bundled ``cdmplugins.pylint`` pulls ``pylint==4.1.5`` (pinned in `constraints.txt`).
+**M14:** the astroid 4 stack no longer pulls wrapt 1.12. The
+`codimension.inspect_compat` shim stays for a leftover wrapt 1.12 on 3.11+.
+**R276:** `PylintDriver` still launches pylint via `python -c` +
+`pylint_python_argv`. Bare `python -m pylint --version` succeeds on pylint 4.
 
 ---
 

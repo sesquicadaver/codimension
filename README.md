@@ -21,7 +21,7 @@
 - UI плагінів у `cdmplugins/` (Ruff, Mypy, Pytest тощо потребують optional extras)
 - Debugger (breakpoints, watchpoints); debugger session tests у CI
 - Help → Check for updates (GitHub Releases; verified download + optional apply/rollback; ``CDM_HOME``)
-- CI на **Ubuntu**: Ruff, format, Mypy, Bandit (high), coverage floor, pytest matrix **Python 3.10–3.13**, wheel + `pip check`, Qt offscreen MainWindow+plugins smoke, `pip-audit`
+- CI на **Ubuntu**: Ruff, format, Mypy, Bandit (medium), coverage floor, pytest matrix **Python 3.10–3.13**, wheel + `pip check`, Qt offscreen MainWindow+plugins smoke, `pip-audit`
 
 ## Обмеження
 

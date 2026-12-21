@@ -22,6 +22,7 @@
 import logging
 import os
 import os.path
+import threading
 
 from cdmpyparser import getBriefModuleInfoFromMemory
 from ui.qt import (
@@ -32,12 +33,15 @@ from ui.qt import (
     QGraphicsPixmapItem,
     QGraphicsScene,
     QLabel,
+    QObject,
     QProgressBar,
     Qt,
+    QThread,
     QTimer,
     QVBoxLayout,
+    pyqtSignal,
 )
-from utils.fileutils import isPythonFile
+from utils.fileutils import isPythonFile, isPythonFileHeadless
 from utils.globals import GlobalData
 from utils.importutils import (
     collectOptionalImportNamesFromFiles,
@@ -62,6 +66,112 @@ from .importsdgmgraphics import (
     ImportsDgmUnknownModule,
 )
 from .plaindotparser import getGraphFromDescriptionData
+
+
+def layout_import_graph(dot_source, dpi_x, dpi_y):
+    """Run Graphviz and normalize the graph. Safe to call off the GUI thread."""
+    graph = getGraphFromDescriptionData(dot_source)
+    graph.normalize(dpi_x, dpi_y)
+    return graph
+
+
+def collect_directory_python_files(root, should_cancel=None):
+    """Collect Python files under ``root`` in the same order as the GUI scan.
+
+    Directory listing order is preserved. Packaging artifacts are skipped with
+    the same rules as the previous in-dialog walk. ``isPythonFileHeadless``
+    keeps the Python classification without Qt icons.
+    """
+    files: list[str] = []
+    scan_root = os.path.realpath(root)
+
+    def _walk(path):
+        if should_cancel is not None and should_cancel():
+            return
+        at_root = False
+        try:
+            at_root = os.path.realpath(path.rstrip(os.path.sep)) == scan_root
+        except OSError:
+            at_root = False
+        for item in os.listdir(path):
+            if should_cancel is not None and should_cancel():
+                return
+            if is_packaging_artifact_basename(item, at_project_root=at_root):
+                continue
+            if os.path.isdir(path + item):
+                _walk(path + item + os.path.sep)
+                continue
+            if isPythonFileHeadless(path + item):
+                files.append(os.path.realpath(path + item))
+
+    _walk(scan_root + os.path.sep)
+    return files
+
+
+def collect_project_python_files(file_names, project_dir, should_cancel=None):
+    """Filter a project file snapshot to Python participants, preserving order."""
+    files: list[str] = []
+    seen: set[str] = set()
+    for fName in file_names:
+        if should_cancel is not None and should_cancel():
+            return files
+        if not isPythonFileHeadless(fName):
+            continue
+        if path_has_packaging_artifact(fName, project_dir):
+            continue
+        real = os.path.realpath(fName)
+        if real in seen:
+            continue
+        seen.add(real)
+        files.append(real)
+    return files
+
+
+class _ImportScanWorker(QObject):
+    """Directory or project participant scan for one import diagram."""
+
+    sigFinished = pyqtSignal(object)
+    sigFailed = pyqtSignal(str)
+
+    def __init__(self, what, path, file_names, project_dir, cancel_event):
+        QObject.__init__(self)
+        self.__what = what
+        self.__path = path
+        self.__fileNames = list(file_names or [])
+        self.__projectDir = project_dir
+        self.__cancel = cancel_event
+
+    def run(self):
+        """Scan participants off the GUI thread and emit the file list."""
+        try:
+            cancelled = self.__cancel.is_set
+            if self.__what == ImportsDiagramDialog.ProjectFiles:
+                files = collect_project_python_files(self.__fileNames, self.__projectDir, cancelled)
+            else:
+                files = collect_directory_python_files(self.__path, cancelled)
+            self.sigFinished.emit(files)
+        except Exception as exc:
+            self.sigFailed.emit(str(exc) or exc.__class__.__name__)
+
+
+class _ImportLayoutWorker(QObject):
+    """Graphviz layout for one import diagram."""
+
+    sigFinished = pyqtSignal(object)
+    sigFailed = pyqtSignal(str)
+
+    def __init__(self, dot_source, dpi_x, dpi_y):
+        QObject.__init__(self)
+        self.__dot = dot_source
+        self.__dpiX = dpi_x
+        self.__dpiY = dpi_y
+
+    def run(self):
+        """Layout the diagram and emit the normalized graph."""
+        try:
+            self.sigFinished.emit(layout_import_graph(self.__dot, self.__dpiX, self.__dpiY))
+        except Exception as exc:
+            self.sigFailed.emit(str(exc) or exc.__class__.__name__)
 
 
 class DgmConnection:
@@ -469,6 +579,12 @@ class ImportsDiagramProgress(QDialog):
 
         self.dataModel = ImportDiagramModel()
         self.scene = QGraphicsScene()
+        self.__layoutThread = None
+        self.__layoutWorker = None
+        self.__scanThread = None
+        self.__scanWorker = None
+        self.__scanCancel = threading.Event()
+        self.__parseIndex = 0
 
         # Avoid pylint complains
         self.progressBar = None
@@ -513,6 +629,7 @@ class ImportsDiagramProgress(QDialog):
     def __onClose(self):
         """triggered when the close button is clicked"""
         self.__cancelRequest = True
+        self.__scanCancel.set()
         if not self.__inProgress:
             self.close()
 
@@ -525,44 +642,14 @@ class ImportsDiagramProgress(QDialog):
             return
 
         if self.__what == ImportsDiagramDialog.ProjectFiles:
-            self.__scanProjectDirs()
+            project = GlobalData().project
+            project_dir = project.getProjectDir() if project.isLoaded() else None
+            self.__participantFiles = collect_project_python_files(list(project.filesList), project_dir)
             return
 
         # This is a recursive directory
         self.__path = os.path.realpath(self.__path)
-        self.__scanDirForPythonFiles(self.__path + os.path.sep)
-
-    def __scanDirForPythonFiles(self, path):
-        """Scans the directory for the python files recursively"""
-        at_root = False
-        try:
-            at_root = os.path.realpath(path.rstrip(os.path.sep)) == os.path.realpath(self.__path)
-        except OSError:
-            at_root = False
-        for item in os.listdir(path):
-            if is_packaging_artifact_basename(item, at_project_root=at_root):
-                continue
-            if os.path.isdir(path + item):
-                self.__scanDirForPythonFiles(path + item + os.path.sep)
-                continue
-            if isPythonFile(path + item):
-                self.__participantFiles.append(os.path.realpath(path + item))
-
-    def __scanProjectDirs(self):
-        """Populates participant lists from the project files"""
-        project = GlobalData().project
-        project_dir = project.getProjectDir() if project.isLoaded() else None
-        seen: set[str] = set()
-        for fName in project.filesList:
-            if not isPythonFile(fName):
-                continue
-            if path_has_packaging_artifact(fName, project_dir):
-                continue
-            real = os.path.realpath(fName)
-            if real in seen:
-                continue
-            seen.add(real)
-            self.__participantFiles.append(real)
+        self.__participantFiles = collect_directory_python_files(self.__path)
 
     def __addBoxInfo(self, box, info):
         """Adds information to the given box if so configured"""
@@ -708,76 +795,177 @@ class ImportsDiagramProgress(QDialog):
             self.dataModel.addConnection(impConn)
 
     def __process(self):
-        """Accumulation process"""
+        """Start participant discovery, then parse one file per event-loop turn.
+
+        Import resolution temporarily replaces ``sys.path`` and ``sys.modules``.
+        That work stays on the GUI thread. The dialog yields with
+        ``QTimer.singleShot`` and does not pump the Qt event loop, so a nested
+        event pump cannot re-enter the parse.
+        """
         # Intermediate working data
         self.__participantFiles = []
         self.__projectImportDirs = []
         self.__projectImportsCache = {}
         self.__allImportErrors = []
+        self.__parseIndex = 0
 
         self.dataModel.clear()
         self.__inProgress = True
 
         try:
             self.infoLabel.setText("Building the list of files to analyze...")
-            QApplication.processEvents()
 
-            # Build the list of participating python files
+            if self.__what in [ImportsDiagramDialog.DirectoryFiles, ImportsDiagramDialog.ProjectFiles]:
+                self.__startParticipantScan()
+                return
+
+            # Single file / buffer: the participant list is one path.
             self.__buildParticipants()
-            self.__projectImportDirs = GlobalData().project.getImportDirsAsAbsolutePaths()
+            self.__beginParse()
+        except Exception as exc:
+            self.__failProgress(exc)
 
-            QApplication.processEvents()
+    def __startParticipantScan(self):
+        """Collect directory or project participants off the GUI thread."""
+        project = GlobalData().project
+        project_dir = project.getProjectDir() if project.isLoaded() else None
+        file_names = list(project.filesList) if self.__what == ImportsDiagramDialog.ProjectFiles else []
+        scan_path = self.__path
+        if self.__what == ImportsDiagramDialog.DirectoryFiles:
+            scan_path = os.path.realpath(self.__path)
+            self.__path = scan_path
+        self.__scanCancel.clear()
+        self.__scanWorker = _ImportScanWorker(
+            self.__what,
+            scan_path,
+            file_names,
+            project_dir,
+            self.__scanCancel,
+        )
+        self.__scanThread = QThread(self)
+        self.__scanWorker.moveToThread(self.__scanThread)
+        self.__scanThread.started.connect(self.__scanWorker.run)
+        self.__scanWorker.sigFinished.connect(self.__onScanFinished)
+        self.__scanWorker.sigFailed.connect(self.__onScanFailed)
+        self.__scanWorker.sigFinished.connect(self.__scanThread.quit)
+        self.__scanWorker.sigFailed.connect(self.__scanThread.quit)
+        self.__scanWorker.sigFinished.connect(self.__scanWorker.deleteLater)
+        self.__scanWorker.sigFailed.connect(self.__scanWorker.deleteLater)
+        self.__scanThread.start()
+
+    def __onScanFailed(self, message):
+        """Close the progress dialog when the participant scan fails."""
+        self.__failProgress(Exception(message))
+
+    def __onScanFinished(self, files):
+        """Start parse after the worker returns the participant list."""
+        if not self.__inProgress:
+            return
+        if self.__cancelRequest:
+            QApplication.restoreOverrideCursor()
+            self.__inProgress = False
+            self.close()
+            return
+        self.__participantFiles = list(files or [])
+        self.__beginParse()
+
+    def __beginParse(self):
+        """Read import dirs and parse one participant per event-loop turn."""
+        try:
+            self.__projectImportDirs = GlobalData().project.getImportDirsAsAbsolutePaths()
             if self.__cancelRequest:
                 QApplication.restoreOverrideCursor()
                 self.close()
                 return
+            self.progressBar.setRange(0, max(1, len(self.__participantFiles)))
+            QTimer.singleShot(0, self.__parseNext)
+        except Exception as exc:
+            self.__failProgress(exc)
 
-            self.progressBar.setRange(0, len(self.__participantFiles))
-            index = 1
-
-            # Now, parse the files and build the diagram data model
-            if self.__what == ImportsDiagramDialog.SingleBuffer:
-                info = getBriefModuleInfoFromMemory(str(self.__buf))
-                self.__addSingleFileToDataModel(info, self.__path)
-            else:
-                infoSrc = GlobalData().briefModinfoCache
-                for fName in self.__participantFiles:
-                    self.progressBar.setValue(index)
-                    self.infoLabel.setText("Analyzing " + fName + "...")
-                    QApplication.processEvents()
-                    if self.__cancelRequest:
-                        QApplication.restoreOverrideCursor()
-                        self.dataModel.clear()
-                        self.close()
-                        return
-                    info = infoSrc.get(fName)
-                    self.__addSingleFileToDataModel(info, fName)
-                    index += 1
-
-            # The import caches and other working data are not needed anymore
-            self.__participantFiles = None
-            self.__projectImportDirs = None
-            self.__projectImportsCache = None
-
-            # Generating the graphviz layout
-            self.infoLabel.setText("Generating layout using graphviz...")
-            QApplication.processEvents()
-
-            graph = getGraphFromDescriptionData(self.dataModel.toGraphviz())
-            graph.normalize(self.physicalDpiX(), self.physicalDpiY())
-            QApplication.processEvents()
+    def __parseNext(self):
+        """Parse the next participant, then yield back to the event loop."""
+        if not self.__inProgress:
+            return
+        try:
             if self.__cancelRequest:
                 QApplication.restoreOverrideCursor()
                 self.dataModel.clear()
+                self.__inProgress = False
                 self.close()
                 return
 
-            # Generate graphics scene
-            self.infoLabel.setText("Generating graphics scene...")
-            QApplication.processEvents()
-            self.__buildGraphicsScene(graph)
+            if self.__what == ImportsDiagramDialog.SingleBuffer:
+                if self.__parseIndex == 0:
+                    info = getBriefModuleInfoFromMemory(str(self.__buf))
+                    self.__addSingleFileToDataModel(info, self.__path)
+                    self.__parseIndex = 1
+                    self.progressBar.setValue(1)
+                self.__finishParse()
+                return
 
-            # Clear the data model
+            files = self.__participantFiles or []
+            if self.__parseIndex < len(files):
+                fName = files[self.__parseIndex]
+                self.progressBar.setValue(self.__parseIndex + 1)
+                self.infoLabel.setText("Analyzing " + fName + "...")
+                info = GlobalData().briefModinfoCache.get(fName)
+                self.__addSingleFileToDataModel(info, fName)
+                self.__parseIndex += 1
+                QTimer.singleShot(0, self.__parseNext)
+                return
+
+            self.__finishParse()
+        except Exception as exc:
+            self.__failProgress(exc)
+
+    def __finishParse(self):
+        """Drop scan state and start Graphviz layout off the GUI thread."""
+        self.__participantFiles = None
+        self.__projectImportDirs = None
+        self.__projectImportsCache = None
+        self.infoLabel.setText("Generating layout using graphviz...")
+        self.__startLayout(self.dataModel.toGraphviz(), self.physicalDpiX(), self.physicalDpiY())
+
+    def __failProgress(self, exc):
+        """Close the progress dialog after a parse or scan failure."""
+        QApplication.restoreOverrideCursor()
+        logging.error(str(exc))
+        self.__inProgress = False
+        self.__onClose()
+
+    def __startLayout(self, dot_source, dpi_x, dpi_y):
+        """Start Graphviz layout on a worker thread."""
+        self.__layoutWorker = _ImportLayoutWorker(dot_source, dpi_x, dpi_y)
+        self.__layoutThread = QThread(self)
+        self.__layoutWorker.moveToThread(self.__layoutThread)
+        self.__layoutThread.started.connect(self.__layoutWorker.run)
+        self.__layoutWorker.sigFinished.connect(self.__onLayoutFinished)
+        self.__layoutWorker.sigFailed.connect(self.__onLayoutFailed)
+        self.__layoutWorker.sigFinished.connect(self.__layoutThread.quit)
+        self.__layoutWorker.sigFailed.connect(self.__layoutThread.quit)
+        self.__layoutWorker.sigFinished.connect(self.__layoutWorker.deleteLater)
+        self.__layoutWorker.sigFailed.connect(self.__layoutWorker.deleteLater)
+        self.__layoutThread.start()
+
+    def __onLayoutFailed(self, message):
+        """Close the progress dialog when Graphviz layout fails."""
+        QApplication.restoreOverrideCursor()
+        logging.error(message)
+        self.__inProgress = False
+        self.__onClose()
+
+    def __onLayoutFinished(self, graph):
+        """Build the graphics scene on the GUI thread after Graphviz returns."""
+        if self.__cancelRequest:
+            QApplication.restoreOverrideCursor()
+            if self.dataModel is not None:
+                self.dataModel.clear()
+            self.__inProgress = False
+            self.close()
+            return
+        try:
+            self.infoLabel.setText("Generating graphics scene...")
+            self.__buildGraphicsScene(graph)
             self.dataModel = None
         except Exception as exc:
             QApplication.restoreOverrideCursor()
@@ -788,7 +976,6 @@ class ImportsDiagramProgress(QDialog):
 
         QApplication.restoreOverrideCursor()
         self.infoLabel.setText("Done")
-        QApplication.processEvents()
         self.__inProgress = False
 
         if self.__allImportErrors:

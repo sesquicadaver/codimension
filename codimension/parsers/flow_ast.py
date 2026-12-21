@@ -64,11 +64,6 @@ VERSION = "2.5.0-ast"
 CML_VERSION = "1.0"
 
 
-def _abs_pos(source: str, lineno: int, col_offset: int) -> int:
-    """Compute 0-based absolute character position (UTF-8-aware)."""
-    return SourceIndex.build(source).abs_char_pos(lineno, col_offset)
-
-
 def _pos(node: ast.AST, source: str, index: SourceIndex | None = None) -> tuple[int, int, int, int, int, int]:
     """Return (begin, end, beginLine, endLine, beginPos, endPos) — exclusive end."""
     idx = index if index is not None else SourceIndex.build(source)

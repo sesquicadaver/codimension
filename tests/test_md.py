@@ -13,30 +13,44 @@ _MD_PATH = os.path.join(UTILS_DIR, "md.py")
 
 
 def _load_md_module():
-    """Load md.py without pulling the full Settings/plantuml import chain."""
-    utils_pkg = types.ModuleType("utils")
-    utils_pkg.__path__ = [UTILS_DIR]
-    sys.modules["utils"] = utils_pkg
+    """Load md.py without pulling the full Settings/plantuml import chain.
 
-    settings_mod = types.ModuleType("utils.settings")
+    Stubs stay in ``sys.modules`` only while the module executes. The loaded
+    module keeps the stub ``Settings`` and ``getMagicMimeFromBuffer`` bindings,
+    and later tests see the real ``utils`` package.
+    """
+    stub_keys = ("utils", "utils.settings", "utils.fileutils", "utils.md")
+    saved = {key: sys.modules.get(key) for key in stub_keys}
+    try:
+        utils_pkg = types.ModuleType("utils")
+        utils_pkg.__path__ = [UTILS_DIR]
+        sys.modules["utils"] = utils_pkg
 
-    class _Settings:
-        def __init__(self):
-            self.plantUMLCache = MagicMock()
-            self.plantUMLCache.getResource.return_value = None
+        settings_mod = types.ModuleType("utils.settings")
 
-    settings_mod.Settings = _Settings
-    sys.modules["utils.settings"] = settings_mod
+        class _Settings:
+            def __init__(self):
+                self.plantUMLCache = MagicMock()
+                self.plantUMLCache.getResource.return_value = None
 
-    fileutils_mod = types.ModuleType("utils.fileutils")
-    fileutils_mod.getMagicMimeFromBuffer = lambda _text: None
-    sys.modules["utils.fileutils"] = fileutils_mod
+        settings_mod.Settings = _Settings
+        sys.modules["utils.settings"] = settings_mod
 
-    spec = importlib.util.spec_from_file_location("utils.md", _MD_PATH)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["utils.md"] = module
-    spec.loader.exec_module(module)
-    return module
+        fileutils_mod = types.ModuleType("utils.fileutils")
+        fileutils_mod.getMagicMimeFromBuffer = lambda _text: None
+        sys.modules["utils.fileutils"] = fileutils_mod
+
+        spec = importlib.util.spec_from_file_location("utils.md", _MD_PATH)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["utils.md"] = module
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        for key, prev in saved.items():
+            if prev is None:
+                sys.modules.pop(key, None)
+            else:
+                sys.modules[key] = prev
 
 
 def test_render_markdown_heading_and_codespan():

@@ -30,7 +30,8 @@ import sys
 
 from analysis.disasm import getBufferDisassembled, getCompiledfileDisassembled, getFileDisassembled
 from analysis.notused import NotUsedAnalysisProgress
-from autocomplete.completelists import getJediProject, getOccurrences
+from autocomplete.completelists import getJediProject
+from autocomplete.jediworker import JediDiskLookupDriver
 from debugger.bpwp import DebuggerBreakWatchPoints
 from debugger.calltraceviewer import CallTraceViewer
 from debugger.context import DebuggerContext
@@ -241,6 +242,10 @@ class CodimensionMainWindow(
             self.__detachedRenderer.show()
 
         self.__registerSearchProviders()
+        self.__jediDiskDriver = JediDiskLookupDriver(self)
+        self.__jediDiskDriver.sigFinished.connect(self.__onFindWhereUsedFinished)
+        self.__jediDiskDriver.sigFailed.connect(self.__onFindWhereUsedFailed)
+        self.__findWhereUsedRequest = None
 
     def restoreWindowPosition(self):
         """Makes sure that the window frame delta is proper"""
@@ -891,6 +896,10 @@ class CodimensionMainWindow(
         write_crash_context()
 
         # R271: central quiescence barrier — cancel then wait before teardown/GC.
+        self.__jediDiskDriver.shutdown()
+        occurrences = GlobalData().searchProviders.get(OccurrencesSearchProvider.getName())
+        if occurrences is not None:
+            occurrences.shutdown()
         registry = get_background_task_registry()
         registry.request_shutdown()
         if not registry.wait_all(timeout_ms=5000):
@@ -1613,32 +1622,54 @@ class CodimensionMainWindow(
         self.em.currentWidget().getEditor().onOccurences()
 
     def findWhereUsed(self, fileName, item):
-        """Find occurences for c/f/g browsers"""
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-        definitions = getOccurrences(None, fileName, item.line, item.pos)
-        QApplication.restoreOverrideCursor()
+        """Find occurences for c/f/g browsers off the GUI thread."""
+        column = getattr(item, "column", None)
+        if column is None:
+            column = item.pos
+        self.__findWhereUsedRequest = {
+            "fileName": fileName,
+            "name": item.name,
+            "line": item.line,
+            "pos": item.pos,
+            "column": column,
+        }
+        self.__jediDiskDriver.request(
+            {
+                "fileName": fileName,
+                "line": item.line,
+                "pos": item.pos,
+            }
+        )
 
+    def __onFindWhereUsedFailed(self, generation, message):
+        """Report a disk Jedi lookup failure without blocking the GUI."""
+        if generation != self.__jediDiskDriver.generation():
+            return
+        logging.error("jedi disk lookup failed: %s", message)
+        self.showStatusBarMessage("No occurrences found")
+
+    def __onFindWhereUsedFinished(self, generation, definitions):
+        """Show disk Jedi occurrence records after the worker returns."""
+        if generation != self.__jediDiskDriver.generation():
+            return
+        request = self.__findWhereUsedRequest or {}
+        fileName = request.get("fileName") or ""
         self.showStatusBarMessage("")
         result = []
-        for definition in definitions:
-            if definition.line is None or definition.module_path is None:
+        for definition in list(definitions or []):
+            occ_line = definition.get("line")
+            module_path = definition.get("module_path")
+            if occ_line is None or module_path is None:
                 continue
 
-            fName = definition.module_path
-            if not fName:
-                fName = fileName
-            lineno = definition.line
+            fName = module_path or fileName
             index = getSearchItemIndex(result, fName)
             if index < 0:
                 widget = self.getWidgetForFileName(fName)
-                if widget is None:
-                    uuid = ""
-                else:
-                    uuid = widget.getUUID()
-                newItem = ItemToSearchIn(fName, uuid)
-                result.append(newItem)
+                uuid = "" if widget is None else widget.getUUID()
+                result.append(ItemToSearchIn(fName, uuid))
                 index = len(result) - 1
-            result[index].addMatch(item.name, lineno)
+            result[index].addMatch(request.get("name") or "", occ_line)
 
         if len(result) == 0:
             self.showStatusBarMessage("No occurrences found")
@@ -1647,7 +1678,12 @@ class CodimensionMainWindow(
         self.displayFindInFiles(
             OccurrencesSearchProvider().getName(),
             result,
-            {"name": item.name, "filename": fileName, "line": item.line, "column": item.column},
+            {
+                "name": request.get("name") or "",
+                "filename": fileName,
+                "line": request.get("line"),
+                "column": request.get("column"),
+            },
         )
 
     def _onTabOpenImport(self):

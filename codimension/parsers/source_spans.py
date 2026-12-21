@@ -18,6 +18,7 @@ precomputed line starts, UTF-8 byte offset → character index, exclusive end.
 from __future__ import annotations
 
 import ast
+import bisect
 import io
 import tokenize
 from dataclasses import dataclass
@@ -111,11 +112,21 @@ class SourceIndex:
 
         ``tokenize`` reports columns in Unicode code-point / ``str`` indices, not
         UTF-8 bytes. Do not pass these through :meth:`abs_from_utf8_byte_column`.
+        Line length comes from the precomputed line-start table so this path
+        does not slice ``line_text`` on every token.
         """
+        start = self.line_start(lineno)
         if char_col <= 0:
-            return self.line_start(lineno)
-        line = self.line_text(lineno)
-        return self.line_start(lineno) + min(char_col, len(line))
+            return start
+        if lineno < len(self._line_starts):
+            line_end = self._line_starts[lineno]
+            if line_end > start and self.source[line_end - 1] == "\n":
+                line_len = line_end - 1 - start
+            else:
+                line_len = line_end - start
+        else:
+            line_len = len(self.source) - start
+        return start + min(char_col, max(0, line_len))
 
     def node_span(self, node: ast.AST) -> tuple[int, int, int, int, int, int]:
         """Return (begin, end, beginLine, endLine, beginPos, endPos).
@@ -153,6 +164,8 @@ class TokenIndex:
     """
 
     tokens: tuple[tokenize.TokenInfo, ...]
+    # Absolute character offset of each token start, aligned with ``tokens``.
+    abs_starts: tuple[int, ...] = ()
 
     @classmethod
     def build(cls, source: str) -> TokenIndex:
@@ -162,11 +175,20 @@ class TokenIndex:
             tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
         except (tokenize.TokenError, IndentationError):
             tokens = []
-        return cls(tokens=tuple(tokens))
+        source_index = SourceIndex.build(source)
+        abs_starts = tuple(source_index.abs_from_character_column(tok.start[0], tok.start[1]) for tok in tokens)
+        return cls(tokens=tuple(tokens), abs_starts=abs_starts)
 
     def tok_abs(self, index: SourceIndex, tok: tokenize.TokenInfo) -> int:
         """Absolute character offset of a tokenize token start."""
         return index.abs_from_character_column(tok.start[0], tok.start[1])
+
+    def _abs_at(self, token_index: int, source_index: SourceIndex) -> int:
+        """Return the precomputed absolute start, or compute it if missing."""
+        if 0 <= token_index < len(self.abs_starts):
+            return self.abs_starts[token_index]
+        tok = self.tokens[token_index]
+        return self.tok_abs(source_index, tok)
 
     def suite_header_positions(
         self,
@@ -199,10 +221,14 @@ class TokenIndex:
         else:
             body_begin = index.node_span(node)[1]
 
-        i = 0
         n = len(self.tokens)
-        while i < n and self.tok_abs(index, self.tokens[i]) < start_abs:
-            i += 1
+        starts = self.abs_starts if len(self.abs_starts) == n else None
+        if starts is not None:
+            i = bisect.bisect_left(starts, start_abs)
+        else:
+            i = 0
+            while i < n and self.tok_abs(index, self.tokens[i]) < start_abs:
+                i += 1
 
         kw_tok: tokenize.TokenInfo | None = None
         if kind == "async":
@@ -236,36 +262,40 @@ class TokenIndex:
             return None
 
         name_tok: tokenize.TokenInfo | None = None
+        name_i = -1
         while i < n:
             tok = self.tokens[i]
-            abs_t = self.tok_abs(index, tok)
+            abs_t = self._abs_at(i, index)
             if abs_t >= body_begin:
                 break
             if tok.type == tokenize.NAME and tok.string == name:
                 name_tok = tok
+                name_i = i
                 break
             i += 1
         if name_tok is None:
             return None
 
         colon_tok: tokenize.TokenInfo | None = None
-        j = i + 1
+        colon_i = -1
+        j = name_i + 1
         while j < n:
             tok = self.tokens[j]
-            abs_t = self.tok_abs(index, tok)
+            abs_t = self._abs_at(j, index)
             if abs_t >= body_begin:
                 break
             if tok.type == tokenize.OP and tok.string == ":":
                 colon_tok = tok
+                colon_i = j
             j += 1
         if colon_tok is None:
             return None
 
-        name_abs = self.tok_abs(index, name_tok)
+        name_abs = self._abs_at(name_i, index)
         name_ln, name_pos = index.line_col_from_abs(name_abs)
-        kw_abs = self.tok_abs(index, kw_tok)
+        kw_abs = index.abs_from_character_column(kw_tok.start[0], kw_tok.start[1])
         kw_ln, kw_pos = index.line_col_from_abs(kw_abs)
-        colon_abs = self.tok_abs(index, colon_tok)
+        colon_abs = self._abs_at(colon_i, index)
         colon_ln, colon_pos = index.line_col_from_abs(colon_abs)
         return name_ln, name_pos, name_abs, kw_ln, kw_pos, colon_ln, colon_pos
 
@@ -284,18 +314,18 @@ class TokenIndex:
         start at (used to ignore deeper soft-keyword lookalikes such as
         ``case = 1`` inside a prior match arm — B06).
         """
-        best: tokenize.TokenInfo | None = None
-        for tok in self.tokens:
+        best_i = -1
+        for token_i, tok in enumerate(self.tokens):
             if tok.type != tokenize.NAME or tok.string != name:
                 continue
             if column is not None and tok.start[1] != column:
                 continue
-            abs_t = self.tok_abs(index, tok)
+            abs_t = self._abs_at(token_i, index)
             if lo_abs <= abs_t < hi_abs:
-                best = tok
-        if best is None:
+                best_i = token_i
+        if best_i < 0:
             return None
-        abs_t = self.tok_abs(index, best)
+        abs_t = self._abs_at(best_i, index)
         ln, pos = index.line_col_from_abs(abs_t)
         return abs_t, ln, pos
 

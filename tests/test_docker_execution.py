@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,41 @@ from utils.docker_execution import (
     docker_available,
     docker_execution_target,
 )
+
+_DOCKER_IMAGE = "python:3.12-slim"
+
+
+def docker_image_ready(image: str = _DOCKER_IMAGE, docker_bin: str = "docker") -> bool:
+    """True when ``image`` is present locally or ``docker pull`` succeeds.
+
+    A credentials/gpg pull failure on this host is an environment limit, not a
+    product regression, so the e2e test skips instead of failing.
+    """
+    if not docker_available(docker_bin):
+        return False
+    try:
+        inspected = subprocess.run(
+            [docker_bin, "image", "inspect", image],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if inspected.returncode == 0:
+        return True
+    try:
+        pulled = subprocess.run(
+            [docker_bin, "pull", image],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return pulled.returncode == 0
 
 
 def test_docker_target_is_execution_target(tmp_path: Path):
@@ -83,7 +119,10 @@ def test_docker_env_and_extra_run_args(tmp_path: Path):
     assert "--network=none" in argv
 
 
-@pytest.mark.skipif(not docker_available(), reason="docker CLI/daemon not available")
+@pytest.mark.skipif(
+    not docker_image_ready(),
+    reason="python:3.12-slim is missing and docker pull failed",
+)
 def test_docker_run_wait_integration():
     """End-to-end: mount workspace and execute a script in python:3.12-slim.
 
@@ -104,3 +143,19 @@ def test_docker_run_wait_integration():
         assert result.exit_code == 0, result.stderr
         assert "docker-r123" in result.stdout
         assert result.metadata["backend"] == "docker"
+
+
+def test_docker_image_ready_false_when_pull_fails(monkeypatch) -> None:
+    """Missing image plus a failed pull must skip the e2e path."""
+    monkeypatch.setattr("tests.test_docker_execution.docker_available", lambda docker_bin="docker": True)
+
+    def _run(argv, **_kwargs):
+        class _Result:
+            returncode = 1
+            stdout = ""
+            stderr = "pull failed"
+
+        return _Result()
+
+    monkeypatch.setattr("tests.test_docker_execution.subprocess.run", _run)
+    assert docker_image_ready() is False

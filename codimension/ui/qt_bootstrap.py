@@ -14,23 +14,41 @@ import os
 from typing import Optional
 
 
-def pyqt5_plugins_dir() -> Optional[str]:
-    """Return PyQt5's ``Qt5/plugins`` directory when the platforms tree exists."""
-    path: Optional[str] = None
-    try:
-        from PyQt5.QtCore import QLibraryInfo
-
-        path = QLibraryInfo.location(QLibraryInfo.PluginsPath)
-    except Exception:
-        try:
-            import PyQt5
-
-            path = os.path.join(os.path.dirname(PyQt5.__file__), "Qt5", "plugins")
-        except Exception:
-            return None
+def _plugins_dir_if_usable(path: Optional[str]) -> Optional[str]:
+    """Return ``path`` when it exists and contains a ``platforms`` directory."""
     if path and os.path.isdir(os.path.join(path, "platforms")):
         return path
     return None
+
+
+def _plugins_dir_from_pyqt5_file() -> Optional[str]:
+    """Resolve ``Qt5/plugins`` next to the installed PyQt5 package file."""
+    try:
+        import PyQt5
+
+        return os.path.realpath(os.path.join(os.path.dirname(PyQt5.__file__), "Qt5", "plugins"))
+    except Exception:
+        return None
+
+
+def pyqt5_plugins_dir() -> Optional[str]:
+    """Return PyQt5's ``Qt5/plugins`` directory when the platforms tree exists.
+
+    ``QLibraryInfo.location(PluginsPath)`` is preferred. When that string is
+    missing on disk (for example a garbled non-ASCII prefix), fall back to
+    ``realpath`` of the directory beside ``PyQt5.__file__``.
+    """
+    library_path: Optional[str] = None
+    try:
+        from PyQt5.QtCore import QLibraryInfo
+
+        library_path = QLibraryInfo.location(QLibraryInfo.PluginsPath)
+    except Exception:
+        library_path = None
+    usable = _plugins_dir_if_usable(library_path)
+    if usable:
+        return usable
+    return _plugins_dir_if_usable(_plugins_dir_from_pyqt5_file())
 
 
 def ensure_qt_platform_plugins() -> Optional[str]:

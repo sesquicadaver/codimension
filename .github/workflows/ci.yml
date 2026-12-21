@@ -124,7 +124,7 @@ jobs:
           python scripts/check_module_boundaries.py
           python scripts/check_constraints.py
 
-  # R243: Bandit high-severity gate (security extra).
+  # R243 / M12: Bandit medium-severity gate (security extra).
   bandit:
     runs-on: ubuntu-latest
     steps:
@@ -145,8 +145,8 @@ jobs:
           . .venv/bin/activate
           pip install --upgrade pip
           pip install -c constraints.txt -e ".[security]"
-          # High severity only — include shipped plugins (R251).
-          bandit -r codimension cdmplugins -lll -ii -q
+          # Medium severity and above — include shipped plugins (R251 / M12).
+          bandit -r codimension cdmplugins -ll -ii -q
 
   # R243 / R260: coverage floor for reliability-critical packages (UI Qt excluded).
   coverage:

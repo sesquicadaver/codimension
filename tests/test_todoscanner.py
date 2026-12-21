@@ -76,3 +76,36 @@ def test_scan_directory_finds_todo():
         assert len(results) == 1
         assert results[0]["tag"] == "TODO"
         assert results[0]["file"] == pyfile
+
+
+def test_scan_directory_skips_venv_site_packages():
+    """Walk must not enter .venv/site-packages."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        keep = os.path.join(tmpdir, "app.py")
+        with open(keep, "w") as f:
+            f.write("# TODO: keep me\n")
+        nested = os.path.join(tmpdir, ".venv", "lib", "site-packages")
+        os.makedirs(nested)
+        skipped = os.path.join(nested, "pkg.py")
+        with open(skipped, "w") as f:
+            f.write("# TODO: must not be scanned\n")
+        git_dir = os.path.join(tmpdir, ".git")
+        os.makedirs(git_dir)
+        with open(os.path.join(git_dir, "hook.py"), "w") as f:
+            f.write("# FIXME: git internals\n")
+        results = scan_directory(tmpdir)
+        files = {item["file"] for item in results}
+        assert keep in files
+        assert skipped not in files
+        assert os.path.join(git_dir, "hook.py") not in files
+
+
+def test_scan_directory_respects_file_cap():
+    """A file-count ceiling stops the walk before every Python file is read."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        for index in range(5):
+            path = os.path.join(tmpdir, "mod%s.py" % index)
+            with open(path, "w") as f:
+                f.write("# TODO: item %s\n" % index)
+        results = scan_directory(tmpdir, max_files=2)
+        assert len(results) == 2

@@ -202,7 +202,7 @@ class RedirectedIORunWrapper:
             source += b"\n"
 
         code = compile(source, fileName, "exec")
-        exec(code, mainMod.__dict__)
+        exec(code, mainMod.__dict__)  # nosec B102
 
         # Restore the old __main__
         sys.modules["__main__"] = oldMainMod

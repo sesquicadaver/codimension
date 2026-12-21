@@ -182,6 +182,24 @@ def _setup_lint_driver_import_stubs():
     sys.modules["cdmplugins"] = cdmplugins_pkg
 
 
+def _is_lint_stub_module(name: str) -> bool:
+    """True for packages the lint-driver stubs replace in ``sys.modules``."""
+    return name in {"ui", "utils", "cdmplugins"} or name.startswith(("ui.", "utils.", "cdmplugins."))
+
+
+@pytest.fixture(autouse=True)
+def _restore_lint_driver_stubs():
+    """Drop lint-driver import stubs after each test in this module."""
+    saved = {name: module for name, module in sys.modules.items() if _is_lint_stub_module(name)}
+    try:
+        yield
+    finally:
+        for name in list(sys.modules):
+            if _is_lint_stub_module(name) and name not in saved:
+                sys.modules.pop(name, None)
+        sys.modules.update(saved)
+
+
 def _load_driver(module_name, file_name):
     """Load a lint driver module without plugin package side effects."""
     _setup_lint_driver_import_stubs()

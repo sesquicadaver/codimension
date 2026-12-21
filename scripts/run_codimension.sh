@@ -40,15 +40,22 @@ export PYTHONPATH="${ROOT}${PYTHONPATH:+:$PYTHONPATH}"
 if [[ -x "$PY" ]]; then
   QT_PLUGINS="$("$PY" - <<'PY' || true
 import os
+path = ""
 try:
     from PyQt5.QtCore import QLibraryInfo
-    print(QLibraryInfo.location(QLibraryInfo.PluginsPath))
+    path = QLibraryInfo.location(QLibraryInfo.PluginsPath) or ""
 except Exception:
+    path = ""
+if not (path and os.path.isdir(os.path.join(path, "platforms"))):
     try:
         import PyQt5
-        print(os.path.join(os.path.dirname(PyQt5.__file__), "Qt5", "plugins"))
+        path = os.path.realpath(
+            os.path.join(os.path.dirname(PyQt5.__file__), "Qt5", "plugins")
+        )
     except Exception:
-        pass
+        path = ""
+if path:
+    print(path)
 PY
 )"
   if [[ -n "${QT_PLUGINS:-}" && -d "${QT_PLUGINS}/platforms" ]]; then

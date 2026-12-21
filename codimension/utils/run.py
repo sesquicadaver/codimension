@@ -527,7 +527,7 @@ def writeArgvLauncher(argv: list[str], *, completion_marker: str | None = None) 
         script = shebang + body
     with open(launch_path, "w", encoding="utf-8") as handle:
         handle.write(script)
-    os.chmod(launch_path, 0o755)
+    os.chmod(launch_path, 0o755)  # nosec B103
     return assertShellSafePath(launch_path)
 
 

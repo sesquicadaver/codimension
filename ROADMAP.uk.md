@@ -2,7 +2,7 @@
 
 > **Мова / Language:** Українська | [English](ROADMAP.md)
 
-**Поточний tip (синхронізація docs):** `master@c629dfd4` (2026-08-28, P1 A201–A210 закриті; черга R192+)  
+**Поточний tip (синхронізація docs):** `master@7a956464` (2026-12-20, лінійні виправлення за оглядом)  
 **Історичний baseline черги:** `master@d8f2e786` (2026-08-06) — старт лінійного R100+  
 **Living Spec:** [doc/plugins/living-specification.md](doc/plugins/living-specification.md)  
 **Autopilot:** перший рядок `OPEN` в **Активній черзі** (після порожнього [TODO_FIXME.md](TODO_FIXME.md))

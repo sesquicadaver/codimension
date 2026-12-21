@@ -39,8 +39,22 @@ from ui.qt import QImageReader
 from .config import DEFAULT_ENCODING
 from .pixmapcache import getIcon
 
-__QTSupportedImageFormats = [fmt.data().decode(DEFAULT_ENCODING) for fmt in QImageReader.supportedImageFormats()]
-VIEWABLE_IMAGE_MIMES = ["image/" + ext for ext in __QTSupportedImageFormats]
+# Filled on first use. ``QImageReader.supportedImageFormats()`` needs a live
+# Qt GUI application, so importing this module must not call it.
+__QTSupportedImageFormats: list[str] = []
+VIEWABLE_IMAGE_MIMES: list[str] = []
+__qtImageFormatsReady = False
+
+
+def ensureQtImageFormats():
+    """Load Qt-supported image extensions once, on first image query."""
+    global __qtImageFormatsReady
+    if __qtImageFormatsReady:
+        return
+    formats = [fmt.data().decode(DEFAULT_ENCODING) for fmt in QImageReader.supportedImageFormats()]
+    __QTSupportedImageFormats[:] = formats
+    VIEWABLE_IMAGE_MIMES[:] = ["image/" + ext for ext in formats]
+    __qtImageFormatsReady = True
 
 
 # NOTES
@@ -136,6 +150,7 @@ def isImageViewable(mime):
     """True if QT can show the image"""
     if mime is None:
         return False
+    ensureQtImageFormats()
     return mime in VIEWABLE_IMAGE_MIMES
 
 
@@ -457,6 +472,7 @@ def __getIcon(xmlSyntaxFile, mime, fBaseName):
     # This could be an image or compiled python or binary of some sort...
     # Or a text which does not need a syntax highlight
 
+    ensureQtImageFormats()
     if fileExtension in __QTSupportedImageFormats:
         return getIcon("filepixmap.png")
 
@@ -585,6 +601,7 @@ def getFileProperties(fName, checkForBrokenLink=True, skipCache=False):
     if syntaxFile is None:
         denied = False
         # Special case: this could be a QT supported image
+        ensureQtImageFormats()
         if fileExtension in __QTSupportedImageFormats:
             mime = "image/" + fileExtension
         elif "readme" in fBaseName.lower():
@@ -687,10 +704,72 @@ def isMarkdownMime(mime):
     return False
 
 
+def detectFileMime(fName, checkForBrokenLink=True):
+    """Return the file mime type without Qt icons or the properties cache.
+
+    Safe to call off the GUI thread. The decision matches ``getFileProperties``
+    for Python classification: syntax-mapped files keep the syntax mime, and
+    files without a syntax mapping fall through to magic.
+    """
+    if not fName:
+        return None
+    if fName.endswith(sep):
+        return "inode/directory"
+    if checkForBrokenLink and islink(fName) and not exists(fName):
+        return "inode/broken-symlink"
+
+    try:
+        fBaseName = basename(realpath(fName))
+    except Exception:
+        fBaseName = basename(fName)
+
+    if "." in fBaseName:
+        fileExtension = fBaseName.split(".")[-1].lower()
+    else:
+        fileExtension = ""
+
+    syntaxFile = __getXmlSyntaxFile(fBaseName)
+    if syntaxFile is None:
+        if __qtImageFormatsReady and fileExtension in __QTSupportedImageFormats:
+            return "image/" + fileExtension
+        if "readme" in fBaseName.lower():
+            return "text/plain"
+        mime, _denied = __getMagicMime(fName)
+        return mime
+
+    if fileExtension == "cdm":
+        mime = "text/x-codimension"
+    elif fileExtension == "cdm3":
+        mime = "text/x-codimension3"
+    else:
+        mime = __getMimeByXmlSyntaxFile(syntaxFile)
+        if mime is None:
+            mime, _ = __getMagicMime(fName)
+
+    if fileExtension == "a" and syntaxFile == "ada.xml":
+        tryMime, _ = __getMagicMime(fName)
+        if "x-archive" in tryMime:
+            mime = tryMime
+    if fileExtension == "ttf" and syntaxFile == "template-toolkit.xml":
+        tryMime, _ = __getMagicMime(fName)
+        if "font" in tryMime:
+            mime = tryMime
+    if fileExtension == "dat" and syntaxFile == "hunspell-dat.xml":
+        tryMime, _ = __getMagicMime(fName)
+        if "octet-stream" in tryMime:
+            mime = tryMime
+    return mime
+
+
 def isPythonFile(fName):
     """True if it is a python file"""
     mime, _, _ = getFileProperties(fName)
     return isPythonMime(mime)
+
+
+def isPythonFileHeadless(fName):
+    """True if ``fName`` is Python, without touching Qt icons or image formats."""
+    return isPythonMime(detectFileMime(fName))
 
 
 def isPythonCompiledFile(fName):

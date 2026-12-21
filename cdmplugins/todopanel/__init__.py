@@ -78,6 +78,7 @@ class TodoPanelPlugin(WizardInterface):
 
         self.__driver = TodoPanelDriver(self.ide)
         self.__driver.sigFinished.connect(self.__scanFinished)
+        self.__driver.sigFailed.connect(self.__scanFailed)
         self.__viewer.setRefreshCallback(self.__run)
 
         if self.__globalShortcut is None:
@@ -187,6 +188,13 @@ class TodoPanelPlugin(WizardInterface):
         self.__switchToIdle()
         self.__viewer.showResults(results)
         self.ide.mainWindow.activateBottomTab("todopanel")
+
+    def __scanFailed(self, message):
+        """Scan failed: restore the UI and show the error."""
+        self.__switchToIdle()
+        text = "TODO scan failed: " + (message or "unknown error")
+        self.ide.showStatusBarMessage(text)
+        logging.error(text)
 
     def __switchToRunning(self):
         """Switching to the running mode."""

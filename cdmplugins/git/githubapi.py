@@ -20,6 +20,29 @@ import re
 import urllib.error
 import urllib.request
 
+# Same body cap as editor Download and show (H3) and the markdown cache (M4).
+API_MAX_BYTES = 2 * 1024 * 1024
+API_CHUNK_BYTES = 64 * 1024
+
+
+def _read_capped_bytes(stream, max_bytes: int = API_MAX_BYTES) -> bytes:
+    """Read ``stream`` in chunks and refuse bodies larger than ``max_bytes``.
+
+    Raises ``ValueError`` on overflow so the caller does not parse a truncated
+    JSON document.
+    """
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = stream.read(API_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise ValueError("GitHub API response exceeded the byte limit")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
 
 def _parse_repo_spec(spec: str) -> tuple[str, str] | None:
     """Parse owner/repo from spec. Returns (owner, repo) or None.
@@ -94,17 +117,26 @@ def _api_request(
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            text = resp.read().decode("utf-8")
+        with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310
+            raw = _read_capped_bytes(resp)
+            text = raw.decode("utf-8")
             return json.loads(text) if text else {}, None
     except urllib.error.HTTPError as e:
         try:
-            err_body = e.read().decode("utf-8")
+            err_body = _read_capped_bytes(e).decode("utf-8")
             err_json = json.loads(err_body)
             msg = err_json.get("message", err_body[:200])
+        except ValueError as overflow:
+            if "byte limit" in str(overflow):
+                return None, str(overflow)
+            msg = str(e)
         except Exception:
             msg = str(e)
         return None, f"GitHub API error {e.code}: {msg}"
+    except ValueError as e:
+        if "byte limit" in str(e):
+            return None, str(e)
+        return None, str(e)
     except urllib.error.URLError as e:
         return None, f"Network error: {e.reason}"
     except Exception as e:

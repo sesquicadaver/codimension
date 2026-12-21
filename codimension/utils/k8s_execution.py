@@ -25,11 +25,12 @@ R187 / A205–A206:
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import time
 import uuid
-from typing import Mapping, Optional, Protocol, Sequence, runtime_checkable
+from typing import Mapping, Optional, Protocol, Sequence, cast, runtime_checkable
 
 from core.execution import (
     ExecutionPlan,
@@ -42,6 +43,20 @@ from core.execution import (
 _TERMINAL_PHASES = frozenset({"Succeeded", "Failed"})
 _DEFAULT_WAIT_TIMEOUT_SEC = 120.0
 _POLL_SEC = 0.5
+
+
+def default_profile_outfile(request: ExecutionRequest) -> str:
+    """Return an explicit profile path or a unique name in the job workspace.
+
+    A shared ``/tmp/codimension-profile.out`` would let two profile jobs in the
+    same pod filesystem overwrite each other. The workspace is ``request.cwd``
+    when the caller set one; otherwise the file stays under ``/tmp`` with a
+    unique suffix.
+    """
+    if request.profile_outfile:
+        return cast(str, request.profile_outfile)
+    workspace = request.cwd or "/tmp"  # nosec B108
+    return cast(str, os.path.join(workspace, "codimension-profile-" + uuid.uuid4().hex + ".out"))
 
 
 @runtime_checkable
@@ -265,9 +280,9 @@ class KubernetesExecutionTarget:
 
     def prepare_profile(self, request: ExecutionRequest) -> ExecutionPlan:
         """Return in-pod cProfile argv without submitting."""
-        outfile = request.profile_outfile or "/tmp/codimension-profile.out"
+        outfile = default_profile_outfile(request)
         inner = [self._python, "-m", "cProfile", "-o", outfile, request.script, *request.args]
-        return self._plan("profile", inner, request)
+        return self._plan("profile", inner, request, profile_outfile=outfile)
 
     def run(self, request: ExecutionRequest, *, wait: bool = True) -> ExecutionResult:
         """Submit an in-pod run (default) or return prepare-shaped result."""
@@ -281,12 +296,18 @@ class KubernetesExecutionTarget:
         """Submit in-pod cProfile (default) or return prepare-shaped result."""
         return self._finish(self.prepare_profile(request), request, wait=wait)
 
-    def job_manifest_stub(self, request: ExecutionRequest, mode: str = "run") -> dict[str, object]:
+    def job_manifest_stub(
+        self,
+        request: ExecutionRequest,
+        mode: str = "run",
+        *,
+        profile_outfile: str | None = None,
+    ) -> dict[str, object]:
         """Return a minimal Job-like dict for docs/tests (not submitted)."""
         if mode == "debug":
             container_cmd = [self._python, "-m", "pdb", request.script, *request.args]
         elif mode == "profile":
-            outfile = request.profile_outfile or "/tmp/codimension-profile.out"
+            outfile = profile_outfile or default_profile_outfile(request)
             container_cmd = [self._python, "-m", "cProfile", "-o", outfile, request.script, *request.args]
         else:
             container_cmd = [self._python, request.script, *request.args]
@@ -311,14 +332,24 @@ class KubernetesExecutionTarget:
             },
         }
 
-    def _plan(self, mode: str, inner_argv: Sequence[str], request: ExecutionRequest) -> ExecutionPlan:
+    def _plan(
+        self,
+        mode: str,
+        inner_argv: Sequence[str],
+        request: ExecutionRequest,
+        *,
+        profile_outfile: str | None = None,
+    ) -> ExecutionPlan:
         meta: dict[str, str] = {
             "mode": mode,
             "backend": "k8s",
             "cluster": self._cluster_label,
             "image": self._image,
             "sync": "in-image-or-volume-assumed",
-            "job_stub": json.dumps(self.job_manifest_stub(request, mode=mode), sort_keys=True),
+            "job_stub": json.dumps(
+                self.job_manifest_stub(request, mode=mode, profile_outfile=profile_outfile),
+                sort_keys=True,
+            ),
         }
         return ExecutionPlan(mode=mode, argv=tuple(inner_argv), metadata=meta)
 
