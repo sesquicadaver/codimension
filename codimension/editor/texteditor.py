@@ -1110,6 +1110,12 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         if bpointMargin:
             bpointMargin.validateBreakpoints()
 
+    def deleteAllBreakpoints(self):
+        """Deletes every breakpoint in this buffer."""
+        bpointMargin = self.getMargin("cdm_bpoint_margin")
+        if bpointMargin:
+            bpointMargin.deleteAllBreakpoints()
+
     def isPythonBuffer(self):
         """True if it is a python buffer"""
         return isPythonMime(self.mime)

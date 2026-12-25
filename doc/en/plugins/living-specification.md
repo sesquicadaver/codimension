@@ -4,8 +4,8 @@
 
 <!-- markdownlint-disable MD060 -->
 
-**Version:** 1.7  
-**Date:** 2026-12-20  
+**Version:** 1.11  
+**Date:** 2026-12-25  
 **Source:** [plugins-implementation-plan.md](plugins-implementation-plan.md)
 
 Requirements-to-module-to-tests matrix. Updated with every plugin change.
@@ -37,7 +37,7 @@ Requirements-to-module-to-tests matrix. Updated with every plugin change.
 | **Headless core T080–T082** | core / infrastructure | core/syntax.py, core/flow.py, infrastructure/* | tests/test_core_headless.py |
 | **ApplicationServices R101 / R236** | app | app/__init__.py, app/services.py | headless façade + fakes; create/load/switch/unload; tests/test_app_services.py; test_app_services_r236.py; T085 covers `codimension/app` |
 | **App routing R102 / R236** | ui + globals + startup | globals.py `appServices`; mainwindow / mainmenu / projectviewer / recentprojectsviewer / codimension.py | UI→app→project (no direct createNew/load/unload); **R257**/**R265** prevalidate + full detach/unload/load/attach transaction + rollback; tests/test_r102_app_routing.py, test_app_services_r257.py, test_app_services_r265.py |
-| **Smoke + wrapt R197/R276** | scripts/offscreen_gui_smoke + inspect_compat + pylintdriver | graceful Qt teardown; formatargspec for wrapt 1.12; pylint subprocess via ``pylint_python_argv`` | tests/test_r197_smoke_wrapt.py |
+| **Smoke + wrapt R197/R276** | scripts/offscreen_gui_smoke + inspect_compat + pylintdriver | graceful Qt teardown; formatargspec for wrapt 1.12; pylint subprocess via ``pylint_python_argv``; wrapt import skips when the package is absent | tests/test_r197_smoke_wrapt.py |
 | **Core import graph T085 / R100** | CI + utils | scripts/check_core_import_graph.py; utils/importutils.py | no Qt/UI in core/infrastructure/app; `importutils` Qt-free + progress callback; tests/test_importutils.py, test_t085_core_import_graph.py |
 | **MainWindow routing T083** | ui.mainwindow / mainwindow_debug | mainwindow.py, mainwindow_debug.py | MRO mixins; no extendInstance; DebuggerMixin |
 | **Lazy GlobalData T084** | utils.globals | globals.py | create-on-first-call; tests/test_globals_lazy.py |
@@ -86,11 +86,54 @@ Requirements-to-module-to-tests matrix. Updated with every plugin change.
 | **Dead abs_pos L1** | parsers.brief_ast + parsers.flow_ast | unused `_abs_pos` removed; positions stay on SourceIndex/TokenIndex | tests/test_brief_positions.py, tests/conformance/test_flow_ui_coupling.py |
 | **MCP get_symbols L6** | mcp_backend.tools + core.symbol_index | file/kind filter without copying the whole index; response cap stays | tests/test_mcp_get_symbols_l6.py, tests/test_mcp_r182.py |
 | **K8s profile outfile L3** | utils.k8s_execution | unique name under job `cwd`; argv and job stub match | tests/test_k8s_profile_outfile_l3.py |
-| **Disasm same-name L4** | analysis.disasm | walk keyed by `id(code)`; `dis.dis(..., depth=0)`; equal short names stay visible | tests/test_disasm_same_name_l4.py, tests/test_disasm_pyc_m13.py |
+| **Disasm same-name L4** | analysis.disasm | walk keyed by `id(code)`; `dis.dis(..., depth=0)`; equal short names stay visible; tests accept `LOAD_CONST` and `RETURN_CONST` | tests/test_disasm_same_name_l4.py, tests/test_disasm_pyc_m13.py |
 | **Qt image formats L5** | utils.fileutils | `supportedImageFormats` only on the first image query | tests/test_fileutils_image_formats_l5.py |
+| **GitHub PAT redirect H1** | cdmplugins.git.githubapi | redirects stay on `api.github.com`; PAT is not sent to another host | tests/test_github_api_redirect_h1.py, tests/test_github_api_cap_m5.py |
+| **Pixmap plugin menu H2** | ui.pixmapwidget | `pluginMenus.items()` instead of `iteritems` | tests/test_full_review_gui_h2_h7.py |
+| **Outline empty selection H3** | ui.outline | empty selection does not read `None.itemType` | tests/test_full_review_gui_h2_h7.py |
+| **Watchpoint model H4** | debugger.watchpointmodel | edit/enable emit `sigDataAboutToBeChanged` | tests/test_full_review_gui_h2_h7.py, tests/test_watchpoints.py |
+| **Close&Delete breakpoints H5** | ui.editorsmanager + editor.texteditor + editor.bpmargin | `TextEditor.deleteAllBreakpoints`; `len(lines)` | tests/test_full_review_gui_h2_h7.py |
+| **Profile call menu H6** | profiling.proftable | `QAction.data()` as a Python object | tests/test_full_review_gui_h2_h7.py |
+| **Find Name opened files H7** | ui.findname | without a project reads the `text` property | tests/test_full_review_gui_h2_h7.py |
+| **Download redirect M1** | editor.qpartwrap + utils.webresourcecache + utils.httpfetch | every hop stays http/https; a public host does not follow onto a private one | tests/test_full_review_medium.py |
+| **Interpreter probe timeout M2** | ui.runparamsdlg + utils.run | `checkOutput(..., timeout=5)` | tests/test_full_review_medium.py |
+| **Git GUI ops M3** | cdmplugins.git | GUI `run_git` via `call_off_gui`; `getStatus` stays on the VCS thread | tests/test_full_review_medium.py |
+| **SSH dialog off GUI M4** | ui.sshprojectdlg | connect / open / create via `call_off_gui` | tests/test_full_review_medium.py |
+| **SSH zero caps M5** | utils.ssh_remote | `0` restores the default caps | tests/test_full_review_medium.py, tests/test_ssh_remote_project.py |
+| **Docs tip M6** | ROADMAP* + FORK* + scripts/check_docs.py | tip `master@98c15088`; R180–R182 are not deferred | tests/test_full_review_medium.py, tests/test_check_docs.py |
+| **Jedi no GUI wait M7** | autocomplete.jediworker | no `wait(200)` on the GUI | tests/test_full_review_medium.py |
+| **Jedi env snapshot M8** | autocomplete.completelists + jediworker | worker uses a GUI snapshot, not `GlobalData`/`QDir` | tests/test_full_review_medium.py |
+| **Ruff on-save M9** | cdmplugins.ruffformat | format-on-save uses `RuffFormatDriver` QProcess | tests/test_full_review_medium.py |
+| **MCP session sources M10** | mcp_backend.tools | `get_cfg` / `analyze_taint` read `session.sources` | tests/test_full_review_medium.py |
+| **Update check off GUI M11** | ui.mainwindow | `check_for_updates` and `download_and_verify` via `call_off_gui` | tests/test_full_review_medium.py |
+| **Pylint tool host M12** | cdmplugins.pylint | tool host + 15s rcfile timeout | tests/test_full_review_medium.py |
+| **Debug remap M13** | debugger.server | remap on ClearBP, SyntaxError, Exception, CallTrace, BPCondition, Signal | tests/test_full_review_medium.py |
+| **Call trace regex M14** | debugger.calltraceviewer | unmatched column does not open a file | tests/test_full_review_medium.py |
+| **Vulture timeout M15** | analysis.notused | timeout, stdout cap, off GUI | tests/test_full_review_medium.py |
+| **PlantUML timeout M16** | utils.plantumlcache | `timeout=30`, `wait(5000)` | tests/test_full_review_medium.py |
+| **Graphviz timeout M17** | diagram.plaindotparser | `checkOutput(..., timeout=30)` | tests/test_full_review_medium.py |
+| **Prologue widget M18** | utils.runmanager | timeout checks `item.widget is not None` | tests/test_full_review_medium.py |
+| **Deps overlay worker M19** | utils.dependency_overlay + editor.flowuiwidget | graph parse off the GUI; notify does not reparse | tests/test_full_review_medium.py, tests/test_dependency_overlay.py |
+| **kubectl timeout M20** | utils.k8s_execution | `subprocess.run(..., timeout=...)` | tests/test_full_review_medium.py |
+| **checkOutput no shell L1** | utils.run | `useShell=True` is refused; argv list required | tests/test_full_review_low.py |
+| **pyc binary gate L2** | analysis.disasm | `getCompiledfileBinary` calls `assert_allowed_pyc_path` and caps bytes | tests/test_full_review_low.py |
+| **Import diagram parse worker L3** | diagram.importsdgm | participant parse on a worker; GUI does not call `briefModinfoCache` | tests/test_full_review_low.py, tests/test_import_diagram_no_processevents.py |
+| **Product print L4** | flowui.docitems + editor.qpartwrap | no `print`; debug goes through `logging` | tests/test_full_review_low.py |
+| **Outline class methods L5** | ui.outlinebrowser | `ClassMethodScope` iterates `currentItem.childItems` | tests/test_full_review_low.py |
+| **Badge draw L6** | flowui.cellelement | `drawBadges` draws `aboveBadges` | tests/test_full_review_low.py |
+| **QUrl password L7** | debugger.client.clientbase | dump omits `password` | tests/test_full_review_low.py |
+| **Variable filter glob L8** | debugger.client.clientbase | filter compiled as a glob, not raw regex | tests/test_full_review_low.py |
+| **check.sh CI scope L9** | scripts/check.sh | ruff/format/mypy match CI | tests/test_full_review_low.py |
+| **Constraints message L10** | scripts/check_constraints.py | error names the constraints gate | tests/test_full_review_low.py |
+| **Hidden tooltip escape L11** | flowui.textmixin | hidden text goes through `html.escape` | tests/test_full_review_low.py |
+| **Graphviz quotes L12** | diagram.importsdgm | quotes in labels are escaped | tests/test_full_review_low.py |
+| **CML match/except* L13** | flowui.cml | validation walks `match` and `except*` | tests/test_full_review_low.py |
+| **Git analytics timeout L14** | utils.git_analytics + cdmplugins.git | timeout plus a report menu action | tests/test_full_review_low.py, tests/test_git_analytics.py |
+| **Venv helper timeout L15** | utils.venvbootstrap | create/pip set a timeout | tests/test_full_review_low.py |
+| **TODO scan caps L17** | cdmplugins.todopanel.todoscanner | file/time caps; errors are not swallowed | tests/test_full_review_low.py, tests/test_todoscanner.py |
 | **Language lookup GUI** | ui.language_lookup + editor.texteditor | definition/references off the GUI thread; no WaitCursor for the LSP call | tests/test_language_lookup_gui.py |
-| **Import diagram Graphviz** | diagram.importsdgm | Graphviz layout on a worker; scene build stays on the GUI thread | tests/test_import_diagram_layout_thread.py |
-| **Import diagram parse yield** | diagram.importsdgm | participant parse without `processEvents`; one file per event-loop turn | tests/test_import_diagram_no_processevents.py |
+| **Import diagram Graphviz** | diagram.importsdgm + .github/workflows/ci.yml | Graphviz layout on a worker; scene build stays on the GUI thread; CI installs `graphviz`; tests skip when `dot` is missing | tests/test_import_diagram_layout_thread.py |
+| **Import diagram parse yield** | diagram.importsdgm | participant parse without `processEvents`; worker thread | tests/test_import_diagram_no_processevents.py |
 | **Jedi occurrences GUI** | autocomplete.jediworker + editor.texteditor | occurrences off the GUI thread; no WaitCursor | tests/test_jedi_occurrences_gui.py |
 | **Import diagram scan thread** | diagram.importsdgm + utils.fileutils | directory/project scan off the GUI thread; same file set and order | tests/test_import_diagram_scan_thread.py |
 | **Find where used GUI** | ui.mainwindow + autocomplete.jediworker | browser disk Jedi off the GUI thread; no WaitCursor | tests/test_find_where_used_gui.py |

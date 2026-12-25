@@ -42,6 +42,7 @@ from ui.qt import (
     QLabel,
     QMenu,
     QMessageBox,
+    QObject,
     QPainter,
     QPrinter,
     QSize,
@@ -49,16 +50,22 @@ from ui.qt import (
     QStackedWidget,
     QSvgGenerator,
     Qt,
+    QThread,
     QTimer,
     QToolBar,
     QToolButton,
     QUrl,
     QVBoxLayout,
     QWidget,
+    pyqtSignal,
 )
 from ui.spacers import ToolBarExpandingSpacer, ToolBarVSpacer
 from utils.controlflowinfocache import control_flow_for_display
-from utils.dependency_overlay import ensure_dependency_overlay
+from utils.dependency_overlay import (
+    build_graph_from_snapshot,
+    ensure_dependency_overlay,
+    snapshot_overlay_inputs,
+)
 from utils.deployment_overlay import ensure_deployment_overlay
 from utils.diskvaluesrelay import getCollapsedGroups, getFilePosition, setCollapsedGroups
 from utils.environment_overlay import ensure_environment_overlay
@@ -89,6 +96,27 @@ SMART_ZOOM_FS = 4  # File system dependencies view
 
 SMART_ZOOM_MIN = SMART_ZOOM_BIN
 SMART_ZOOM_MAX = SMART_ZOOM_FS
+
+
+class _DepsGraphWorker(QObject):
+    """Parse a project dependency snapshot off the GUI thread."""
+
+    sigFinished = pyqtSignal(int, object, object)
+
+    def __init__(self, generation: int, snapshot: dict, cache_key: tuple) -> None:
+        QObject.__init__(self)
+        self.__generation = generation
+        self.__snapshot = snapshot
+        self.__cache_key = cache_key
+
+    def run(self) -> None:
+        """Build the graph and emit it with the cache key."""
+        try:
+            graph, _focus = build_graph_from_snapshot(self.__snapshot)
+        except Exception:
+            logging.debug("dependency overlay worker failed", exc_info=True)
+            graph = None
+        self.sigFinished.emit(self.__generation, self.__cache_key, graph)
 
 
 class SmartZoomStaticProps:
@@ -312,7 +340,11 @@ class FlowUIWidget(QWidget):
         # R161: dependency edge-heat badges via OverlayLayer.
         self.__depsOverlay = ensure_dependency_overlay()
         self.__depsOverlay.add_sink(self.__onDepsOverlayBadge)
-        self.__depsOverlay.refresh()
+        self.__depsGeneration = 0
+        self.__depsThread = None
+        self.__depsWorker = None
+        self.__depsFocusPath = None
+        self.__scheduleDepsOverlay(None)
 
         # R162: Dockerfile / Compose presence badges via OverlayLayer.
         self.__deployOverlay = ensure_deployment_overlay()
@@ -326,6 +358,46 @@ class FlowUIWidget(QWidget):
     def __onDepsOverlayBadge(self, badge):
         """Apply dependency edge-heat overlay payload to the navigation bar."""
         self.__navBar.setDepsHeatBadges(badge.edges_badge, badge.hot_badge, badge.tooltip)
+
+    def __scheduleDepsOverlay(self, focus_path):
+        """Snapshot project files on the GUI and rebuild the graph on a worker."""
+        self.__depsFocusPath = focus_path
+        project = GlobalData().project
+        snapshot = snapshot_overlay_inputs(project, focus_path=focus_path)
+        cache_key = snapshot["cache_key"]
+        if self.__depsOverlay.has_cached_graph(cache_key):
+            self.__depsOverlay.refresh(project, focus_path=focus_path, parse=False)
+            return
+        self.__depsGeneration += 1
+        generation = self.__depsGeneration
+        previous = self.__depsThread
+        try:
+            previous_running = previous is not None and previous.isRunning()
+        except RuntimeError:
+            previous_running = False
+        if previous_running and previous is not None:
+            previous.quit()
+        worker = _DepsGraphWorker(generation, snapshot, cache_key)
+        thread = QThread(self)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.sigFinished.connect(self.__onDepsGraphReady)
+        worker.sigFinished.connect(thread.quit)
+        worker.sigFinished.connect(worker.deleteLater)
+        thread.finished.connect(thread.deleteLater)
+        self.__depsWorker = worker
+        self.__depsThread = thread
+        thread.start()
+
+    def __onDepsGraphReady(self, generation, cache_key, graph):
+        """Install a worker-built graph and refresh badges on the GUI thread."""
+        if generation != self.__depsGeneration:
+            return
+        if graph is not None:
+            self.__depsOverlay.install_graph(cache_key, graph)
+        self.__depsOverlay.refresh(focus_path=self.__depsFocusPath, parse=False)
+        self.__depsWorker = None
+        self.__depsThread = None
 
     def __onDeployOverlayBadge(self, badge):
         """Apply deployment overlay badge payload to the navigation bar."""
@@ -702,8 +774,10 @@ class FlowUIWidget(QWidget):
             if not fileName:
                 fileName = self.__parentWidget.getShortName()
 
-            # R161: refresh DependencyGraph edge heats for the focus file.
-            deps_badge = self.__depsOverlay.refresh(focus_path=fileName if fileName else None)
+            # R161: schedule DependencyGraph rebuild off the GUI thread.
+            focus = fileName if fileName else None
+            self.__scheduleDepsOverlay(focus)
+            deps_badge = self.__depsOverlay.refresh(focus_path=focus, parse=False)
 
             # Top level canvas has no adress and no parent canvas
             self.__canvas = DepsVirtualCanvas(self.cflowSettings, None, None, None)
@@ -774,6 +848,7 @@ class FlowUIWidget(QWidget):
                 logging.info("Render timing: %f", rEnd - lEnd)
                 logging.info("Draw timing: %f", dEnd - rEnd)
             notify_flow_overlays("redraw", path=fileName)
+            self.__scheduleDepsOverlay(fileName)
         except Exception as exc:
             logging.error(str(exc))
             raise
@@ -822,6 +897,14 @@ class FlowUIWidget(QWidget):
         if self.__updateTimer.isActive():
             self.__updateTimer.stop()
         self.__updateTimer.deleteLater()
+        thread = self.__depsThread
+        try:
+            running = thread is not None and thread.isRunning()
+        except RuntimeError:
+            running = False
+        if running and thread is not None:
+            thread.quit()
+            thread.wait(2000)
 
         self.__disconnectEditorSignals()
 

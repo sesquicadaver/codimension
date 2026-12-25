@@ -32,7 +32,6 @@ import logging
 import os.path
 import time
 import urllib.parse
-import urllib.request
 
 # cml 1 ge id=0
 # cml 1 gb id=1 title="project imports"
@@ -78,7 +77,11 @@ def fetch_web_resource_bytes(
     if not is_allowed_web_resource_url(url):
         raise WebResourceError("Only http and https URLs can be downloaded")
     try:
-        response = urllib.request.urlopen(url, timeout=timeout)  # nosec B310
+        from utils.httpfetch import HttpFetchError, urlopen_http
+
+        response = urlopen_http(url, timeout=timeout)
+    except HttpFetchError as exc:
+        raise WebResourceError(str(exc)) from exc
     except Exception as exc:
         raise WebResourceError(str(exc) or exc.__class__.__name__) from exc
     try:

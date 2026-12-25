@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -24,6 +26,7 @@ def test_ensure_wrapt_compat_restores_formatargspec(monkeypatch) -> None:
 
 def test_wrapt_imports_after_compat() -> None:
     """wrapt must import after the shim (no pip --no-deps upgrade)."""
+    pytest.importorskip("wrapt")
     from codimension.inspect_compat import ensure_wrapt_compat
 
     ensure_wrapt_compat()

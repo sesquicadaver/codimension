@@ -23,6 +23,7 @@ import logging
 import os
 import os.path
 import sys
+import threading
 
 import jedi
 from jedi.api.project import Project
@@ -34,33 +35,69 @@ from .bufferutils import getEditorTags
 
 # Global variables to avoid creating a jedi project every time
 jediProject = None
+_jedi_tls = threading.local()
+
+
+def snapshot_jedi_environment():
+    """Capture project paths and ``sys.path`` on the GUI thread for a worker."""
+    project = GlobalData().project
+    if project.isLoaded():
+        j_path = project.getProjectDir()
+        added_paths = []
+        for path in project.getImportDirsAsAbsolutePaths():
+            if path not in added_paths:
+                added_paths.append(path)
+        if j_path not in added_paths:
+            added_paths.append(j_path)
+    else:
+        j_path = os.path.realpath(QDir.homePath())
+        added_paths = []
+    sys_path = GlobalData().originalSysPath
+    if not sys_path:
+        sys_path = sys.path
+    return {
+        "jPath": j_path,
+        "addedPaths": list(added_paths),
+        "sysPath": list(sys_path),
+        "homePath": os.path.realpath(QDir.homePath()),
+    }
+
+
+def apply_jedi_environment(env):
+    """Install a GUI-captured Jedi environment on the current thread."""
+    _jedi_tls.env = dict(env) if env else None
+    _jedi_tls.project = None
+
+
+def clear_jedi_environment():
+    """Drop the thread-local Jedi environment after a worker finishes."""
+    _jedi_tls.env = None
+    _jedi_tls.project = None
+
+
+def _project_from_env(env):
+    """Build a Jedi ``Project`` from a snapshot dict."""
+    return Project(
+        env["jPath"],
+        sys_path=list(env.get("sysPath") or sys.path),
+        added_sys_path=list(env.get("addedPaths") or []),
+    )
 
 
 def getJediProject(force=False):
     """Provides a jedi project"""
     global jediProject
 
+    env = getattr(_jedi_tls, "env", None)
+    if env is not None:
+        cached = getattr(_jedi_tls, "project", None)
+        if force or cached is None:
+            _jedi_tls.project = _project_from_env(env)
+        return _jedi_tls.project
+
     if force or jediProject is None:
-        project = GlobalData().project
-        if project.isLoaded():
-            jPath = project.getProjectDir()
-
-            addedPaths = []
-            for path in project.getImportDirsAsAbsolutePaths():
-                if path not in addedPaths:
-                    addedPaths.append(path)
-            projectDir = project.getProjectDir()
-            if projectDir not in addedPaths:
-                addedPaths.append(projectDir)
-
-        else:
-            jPath = os.path.realpath(QDir.homePath())
-            addedPaths = ()
-
-        sys_path = GlobalData().originalSysPath
-        if not sys_path:
-            sys_path = sys.path
-        jediProject = Project(jPath, sys_path=list(sys_path), added_sys_path=addedPaths)
+        snap = snapshot_jedi_environment()
+        jediProject = _project_from_env(snap)
 
     return jediProject
 
@@ -68,8 +105,9 @@ def getJediProject(force=False):
 def getJediScript(code, srcPath):
     """Provides the jedi Script object considering the current project"""
     if not os.path.isabs(srcPath):
-        # Pretend it is in the user home dir
-        srcPath = os.path.realpath(QDir.homePath()) + os.path.sep + srcPath
+        env = getattr(_jedi_tls, "env", None)
+        home = env["homePath"] if env and env.get("homePath") else os.path.realpath(QDir.homePath())
+        srcPath = home + os.path.sep + srcPath
     return jedi.Script(code=code, path=srcPath, project=getJediProject())
 
 

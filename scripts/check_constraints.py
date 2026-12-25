@@ -87,7 +87,7 @@ def main() -> int:
     # setuptools is often already satisfied by the build env; still expect a pin.
     missing = sorted(name for name in required if name not in pins)
     if missing:
-        print("docs check failed: constraints missing direct deps:", file=sys.stderr)
+        print("constraints check failed: missing direct deps:", file=sys.stderr)
         for name in missing:
             print(f"  {name}", file=sys.stderr)
         return 1

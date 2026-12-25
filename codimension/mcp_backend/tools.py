@@ -20,9 +20,9 @@ import os
 from typing import Any, Optional, cast
 
 from core.ai_context import build_ai_context
-from core.cfg import build_cfg_graph_from_file
+from core.cfg import build_cfg_graph, build_cfg_graph_from_file
 from core.symbol_index import SymbolKind, SymbolRecord
-from core.taint import analyze_function_taint_from_file
+from core.taint import analyze_function_taint, analyze_function_taint_from_file
 from mcp_backend.serializers import cfg_graph_to_dict, symbol_to_dict, taint_report_to_dict
 from mcp_backend.session import WorkspaceSession
 
@@ -108,13 +108,32 @@ def lookup_symbol(
     }
 
 
+def _source_for(session: WorkspaceSession, resolved: str) -> Optional[str]:
+    """Return walker-cached source for ``resolved`` when present."""
+    sources = session.sources
+    if resolved in sources:
+        return str(sources[resolved])
+    real = os.path.realpath(resolved)
+    if real in sources:
+        return str(sources[real])
+    return None
+
+
 def get_cfg(session: WorkspaceSession, path: str) -> dict[str, Any]:
-    """Build a CFG for ``path`` under the open workspace."""
+    """Build a CFG for ``path`` under the open workspace.
+
+    Prefers ``session.sources`` so the agent sees the text the walker
+    already loaded. Disk is used only when the cache has no entry.
+    """
     session.require_open()
     resolved = session.resolve_under_root(path)
-    if not os.path.isfile(resolved):
-        raise FileNotFoundError(f"file not found: {resolved}")
-    graph = build_cfg_graph_from_file(resolved)
+    source = _source_for(session, resolved)
+    if source is None:
+        if not os.path.isfile(resolved):
+            raise FileNotFoundError(f"file not found: {resolved}")
+        graph = build_cfg_graph_from_file(resolved)
+    else:
+        graph = build_cfg_graph(source)
     payload = cfg_graph_to_dict(graph)
     payload["file"] = resolved
     return cast(dict[str, Any], payload)
@@ -152,9 +171,13 @@ def analyze_taint(
     """Run function-local taint analysis on ``path`` (heuristic MVP)."""
     session.require_open()
     resolved = session.resolve_under_root(path)
-    if not os.path.isfile(resolved):
-        raise FileNotFoundError(f"file not found: {resolved}")
-    report = analyze_function_taint_from_file(resolved, function=function)
+    source = _source_for(session, resolved)
+    if source is None:
+        if not os.path.isfile(resolved):
+            raise FileNotFoundError(f"file not found: {resolved}")
+        report = analyze_function_taint_from_file(resolved, function=function)
+    else:
+        report = analyze_function_taint(source, function=function)
     payload = taint_report_to_dict(report)
     payload["file"] = resolved
     return cast(dict[str, Any], payload)

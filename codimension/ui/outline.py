@@ -168,9 +168,13 @@ class FileOutlineViewer(QWidget):
         self.findButton.setEnabled(False)
 
         contextItem = self.__outlineBrowsers[self.__currentUUID].contentItem
-        if contextItem is None:
-            if contextItem.itemType in [FunctionItemType, ClassItemType, AttributeItemType, GlobalItemType]:
-                self.findButton.setEnabled(True)
+        if contextItem is not None and contextItem.itemType in [
+            FunctionItemType,
+            ClassItemType,
+            AttributeItemType,
+            GlobalItemType,
+        ]:
+            self.findButton.setEnabled(True)
 
     def __onTabChanged(self, index):
         """Triggered when another tab becomes active"""

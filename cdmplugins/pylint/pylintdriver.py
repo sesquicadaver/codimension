@@ -23,8 +23,10 @@ import os.path
 import re
 import sys
 
-from ui.qt import QByteArray, QProcess, QProcessEnvironment, QWidget, pyqtSignal
+from ui.qt import QByteArray, QProcess, QWidget, pyqtSignal
 from utils.misc import getLocaleDateTime
+
+from cdmplugins.tool_host import ensure_tool_python_and_environment
 
 try:
     from codimension.inspect_compat import pylint_python_argv
@@ -32,6 +34,7 @@ except ImportError:  # pragma: no cover - flat layout / editable path
     from inspect_compat import pylint_python_argv  # type: ignore[no-redef]
 
 MSG_REGEXP = re.compile(r"^[CRWE]+([0-9]{4})?:")
+_RCFILE_TIMEOUT_MS = 15000
 
 
 class PylintDriver(QWidget):
@@ -45,6 +48,7 @@ class PylintDriver(QWidget):
         self.__ide = ide
         self.__process = None
         self.__args = None
+        self.__pythonPath = sys.executable
 
         self.__stdout = ""
         self.__stderr = ""
@@ -87,10 +91,20 @@ class PylintDriver(QWidget):
             pylint_cli.extend(["--init-hook", initHook])
         self.__args = pylint_python_argv(pylint_cli)
 
-        processEnvironment = QProcessEnvironment()
-        processEnvironment.insert("PYTHONIOENCODING", self.__encoding)
+        parent = getattr(self.__ide, "mainWindow", None) or self
+        resolved = ensure_tool_python_and_environment(
+            self.__ide.project,
+            self.__encoding,
+            module="pylint",
+            parent=parent,
+        )
+        if isinstance(resolved, str):
+            self.__process = None
+            return resolved
+        pythonPath, processEnvironment = resolved
+        self.__pythonPath = pythonPath
         self.__process.setProcessEnvironment(processEnvironment)
-        self.__process.start(sys.executable, self.__args)
+        self.__process.start(pythonPath, self.__args)
 
         running = self.__process.waitForStarted()
         if not running:
@@ -114,10 +128,24 @@ class PylintDriver(QWidget):
         else:
             rcfile = os.path.dirname(fileName) + os.path.sep + "pylintrc"
 
+        parent = getattr(ide, "mainWindow", None) or self
+        resolved = ensure_tool_python_and_environment(
+            ide.project,
+            "utf-8",
+            module="pylint",
+            parent=parent,
+        )
+        if isinstance(resolved, str):
+            return None
+        pythonPath, processEnvironment = resolved
         process = QProcess(self)
+        process.setProcessEnvironment(processEnvironment)
         process.setStandardOutputFile(rcfile)
-        process.start(sys.executable, pylint_python_argv(["--generate-rcfile"]))
-        process.waitForFinished()
+        process.start(pythonPath, pylint_python_argv(["--generate-rcfile"]))
+        if not process.waitForFinished(_RCFILE_TIMEOUT_MS):
+            process.kill()
+            process.waitForFinished(1000)
+            return None
         return rcfile
 
     @staticmethod
@@ -176,7 +204,7 @@ class PylintDriver(QWidget):
             "ExitStatus": exitStatus,
             "FileName": self.__fileName,
             "Timestamp": getLocaleDateTime(),
-            "CommandLine": [sys.executable] + self.__args,
+            "CommandLine": [self.__pythonPath] + self.__args,
         }
 
         if not self.__stdout:

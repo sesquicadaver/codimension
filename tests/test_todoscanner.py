@@ -19,6 +19,7 @@ _spec.loader.exec_module(_todoscanner)
 
 scan_directory = _todoscanner.scan_directory
 scan_file = _todoscanner.scan_file
+scan_project = _todoscanner.scan_project
 scan_single_file = _todoscanner.scan_single_file
 
 
@@ -108,4 +109,27 @@ def test_scan_directory_respects_file_cap():
             with open(path, "w") as f:
                 f.write("# TODO: item %s\n" % index)
         results = scan_directory(tmpdir, max_files=2)
+        assert len(results) == 2
+
+
+def test_scan_project_respects_file_cap():
+    """Project scan stops after ``max_files`` Python files."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        files = []
+        for index in range(4):
+            path = os.path.join(tmpdir, "mod%s.py" % index)
+            with open(path, "w") as f:
+                f.write("# TODO: item %s\n" % index)
+            files.append(path)
+
+        class _Project:
+            filesList = files
+
+            def isLoaded(self):
+                return True
+
+            def getProjectDir(self):
+                return tmpdir + os.sep
+
+        results = scan_project(_Project(), max_files=2)
         assert len(results) == 2

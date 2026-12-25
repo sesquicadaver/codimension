@@ -292,7 +292,7 @@ def getGraphFromPlainDotFile(fName):
 
 def getGraphFromDescrptionFile(fName):
     """Runs dot and then parses and builds normalized graph"""
-    return getGraphFromPlainDotData(checkOutput(["dot", "-Tplain", fName]))
+    return getGraphFromPlainDotData(checkOutput(["dot", "-Tplain", fName], timeout=30))
 
 
 def getGraphFromDescriptionData(content):

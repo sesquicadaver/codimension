@@ -79,7 +79,7 @@ class TextMixin:
 
         if TextMixin.__shouldHideText(graphicsItem):
             # The content needs to be suppressed
-            tooltip = "<pre>" + TextMixin.__getDisplayText(graphicsItem, customText) + "</pre>"
+            tooltip = "<pre>" + escape(TextMixin.__getDisplayText(graphicsItem, customText)) + "</pre>"
 
             if replacement:
                 tooltip += "<hr>Replacement text:<pre>" + escape(replacement) + "</pre>"

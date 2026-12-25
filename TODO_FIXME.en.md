@@ -2,8 +2,60 @@
 
 > **Language / Мова:** English | [Українська](TODO_FIXME.md)
 
-**Last review:** 2026-12-20 (linear fixes from review @ `master@7a956464`)  
+**Last review:** 2026-12-25 (full review @ `master@98c15088`)  
 **Project:** fork of [SergeySatskiy/codimension](https://github.com/SergeySatskiy/codimension). Active: https://github.com/sesquicadaver/codimension
+
+## Full review 2026-12-24 (review @ 98c15088)
+
+IDs in this section are findings from the full code review. They are distinct from the linear-fix IDs below.
+
+| ID | Issue | Priority | Status |
+|----|-------|----------|--------|
+| H1 | GitHub REST follows redirects and can send the PAT to another host | P1 | ✅ |
+| H2 | Image-tab context menu calls `dict.iteritems()` | P1 | ✅ |
+| H3 | Empty outline selection crashes on `None.itemType` | P1 | ✅ |
+| H4 | Watchpoint edit/enable calls missing `dataAboutToBeChanged` | P1 | ✅ |
+| H5 | Close&Delete of a text tab stops at `deleteAllBreakpoints` | P1 | ✅ |
+| H6 | Profile callers/callees menu calls `QAction.data().toString()` | P1 | ✅ |
+| H7 | Find Name without a project calls `.text()` instead of the property | P1 | ✅ |
+| M1 | Download and web-cache check scheme only on the initial URL | P2 | ✅ |
+| M2 | `probe_python3_interpreter` calls `checkOutput` with no timeout on the GUI | P2 | ✅ |
+| M3 | Git plugin commands run on the GUI thread | P2 | ✅ |
+| M4 | SSH dialog waits for connect / open on the GUI under WaitCursor | P2 | ✅ |
+| M5 | SSH staging caps are disabled by zero | P2 | ✅ |
+| M6 | Remaining docs drift: ROADMAP tip and FORK R180–R182 | P2 | ✅ |
+| M7 | Jedi driver may wait up to 200 ms on the GUI for the previous thread | P2 | ✅ |
+| M8 | Jedi worker reads `GlobalData` and `QDir` | P2 | ✅ |
+| M9 | ruff format-on-save calls `subprocess.run` on the GUI | P2 | ✅ |
+| M10 | MCP `get_cfg` and `analyze_taint` read disk, not `session.sources` | P2 | ✅ |
+| M11 | Update check and download hold the GUI under WaitCursor | P2 | ✅ |
+| M12 | pylint starts via `sys.executable`; rcfile generation has no deadline | P2 | ✅ |
+| M13 | Remote debug remaps filenames in only some messages | P2 | ✅ |
+| M14 | Call-trace double-click uses names without a regex check | P2 | ✅ |
+| M15 | Dead-code analysis reads vulture on the GUI with no timeout | P2 | ✅ |
+| M16 | PlantUML: `subprocess.call` and `thread.wait()` have no timeout | P2 | ✅ |
+| M17 | Import-diagram Graphviz: `checkOutput` has no timeout | P2 | ✅ |
+| M18 | Debug prologue timeout touches `item.widget`, which is `None` | P2 | ✅ |
+| M19 | Dependency overlay parses up to 250 files on the GUI during flow redraw | P2 | ✅ |
+| M20 | kubectl transport sets no timeout on `subprocess.run` | P2 | ✅ |
+| L1 | `checkOutput` still has a `shell=True` branch | P3 | ✅ |
+| L2 | `getCompiledfileBinary` skips `assert_allowed_pyc_path` and reads the whole file | P3 | ✅ |
+| L3 | Import diagram parses participants on the GUI | P3 | ✅ |
+| L4 | Leftover `print` calls in product code | P3 | ✅ |
+| L5 | `ClassMethodScope` in the outline browser iterates a leftover `item` | P3 | ✅ |
+| L6 | `CellElement.drawBadges` calls itself recursively | P3 | ✅ |
+| L7 | Debugger variable dump includes `QUrl.password` | P3 | ✅ |
+| L8 | Variable filter compiles the string as a regex | P3 | ✅ |
+| L9 | `scripts/check.sh` is narrower than CI | P3 | ✅ |
+| L10 | `scripts/check_constraints.py` prints “docs check failed” on error | P3 | ✅ |
+| L11 | Hidden flow text tooltip lacks `html.escape` | P3 | ✅ |
+| L12 | `DgmModule.toGraphviz` does not escape quotes | P3 | ✅ |
+| L13 | `validateCMLComments` does not walk `except*` and `match` branches | P3 | ✅ |
+| L14 | `git_analytics.build_git_analytics` has no timeout and no product caller | P3 | ✅ |
+| L15 | `createVenvInPlace` / `runPipInstall` have no timeout | P3 | ✅ |
+| L16 | Interface `NotImplementedError` | P3 | subclass contract, not a stub |
+| L17 | TODO-panel `scan_project` has no file/time cap and swallows exceptions | P3 | ✅ |
+| CI-01 | GitHub pytest: `RETURN_CONST` on 3.12+, clean venv lacks `dot`/`wrapt` | P2 | ✅ |
 
 ## Linear fixes 2026-12-20 (review @ 7a956464)
 

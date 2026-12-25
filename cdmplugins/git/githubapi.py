@@ -18,11 +18,123 @@ Docs: https://docs.github.com/en/rest
 import json
 import re
 import urllib.error
-import urllib.request
+from typing import Iterable, Optional
+from urllib.parse import urlparse
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 # Same body cap as editor Download and show (H3) and the markdown cache (M4).
 API_MAX_BYTES = 2 * 1024 * 1024
 API_CHUNK_BYTES = 64 * 1024
+# REST calls carry a PAT; hops must stay on the GitHub API host.
+GITHUB_API_HOST = "api.github.com"
+
+
+class GitHubApiUrlError(ValueError):
+    """Raised when a GitHub API URL or redirect hop leaves the trusted host."""
+
+
+def _host_key(netloc: str) -> str:
+    """Normalize ``netloc`` to a lowercase host without userinfo or port."""
+    host = (netloc or "").strip().lower()
+    if "@" in host:
+        host = host.rsplit("@", 1)[-1]
+    if host.startswith("["):
+        end = host.find("]")
+        if end != -1:
+            return host[: end + 1]
+        return host
+    if ":" in host:
+        host = host.rsplit(":", 1)[0]
+    return host
+
+
+def assert_github_api_url(
+    url: str,
+    *,
+    allowed_hosts: Optional[Iterable[str]] = None,
+    require_https: bool = True,
+) -> None:
+    """Refuse a GitHub API URL whose scheme or host is not trusted.
+
+    Production calls use HTTPS and ``api.github.com``. Tests may pass a local
+    HTTP host through ``allowed_hosts`` / ``require_https``.
+    """
+    parsed = urlparse(url)
+    scheme = (parsed.scheme or "").lower()
+    host = _host_key(parsed.netloc)
+    hosts = {h.lower() for h in (allowed_hosts if allowed_hosts is not None else (GITHUB_API_HOST,))}
+    if require_https and scheme != "https":
+        raise GitHubApiUrlError("GitHub API URL must use https")
+    if not require_https and scheme not in {"http", "https"}:
+        raise GitHubApiUrlError("GitHub API URL must use http or https")
+    if not host or host not in hosts:
+        raise GitHubApiUrlError("GitHub API redirect left the trusted host")
+
+
+class GitHubApiRedirectHandler(HTTPRedirectHandler):
+    """Follow redirects only when the next URL stays on a trusted API host."""
+
+    def __init__(
+        self,
+        *,
+        allowed_hosts: Optional[Iterable[str]] = None,
+        require_https: bool = True,
+    ) -> None:
+        """Bind hop checks to the trusted host set."""
+        super().__init__()
+        self._allowed_hosts = allowed_hosts
+        self._require_https = require_https
+
+    def redirect_request(
+        self,
+        req: Request,
+        fp,
+        code: int,
+        msg: str,
+        headers,
+        newurl: str,
+    ) -> Optional[Request]:
+        """Validate ``newurl`` before urllib copies request headers to the hop."""
+        assert_github_api_url(
+            newurl,
+            allowed_hosts=self._allowed_hosts,
+            require_https=self._require_https,
+        )
+        new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new_req is not None:
+            # Belt and braces: never forward Authorization to another host.
+            old_host = _host_key(urlparse(req.full_url).netloc)
+            new_host = _host_key(urlparse(new_req.full_url).netloc)
+            if old_host != new_host:
+                new_req.remove_header("Authorization")
+                new_req.remove_header("authorization")
+        return new_req
+
+
+def github_api_urlopen(
+    req: Request,
+    timeout: float = 30,
+    *,
+    allowed_hosts: Optional[Iterable[str]] = None,
+    require_https: bool = True,
+):
+    """Open a GitHub API request and re-check every redirect hop and the final URL."""
+    request_url = str(getattr(req, "full_url", None) or req.get_full_url())
+    assert_github_api_url(request_url, allowed_hosts=allowed_hosts, require_https=require_https)
+    opener = build_opener(GitHubApiRedirectHandler(allowed_hosts=allowed_hosts, require_https=require_https))
+    resp = opener.open(req, timeout=timeout)
+    geturl = getattr(resp, "geturl", None)
+    final_url = str(geturl()) if callable(geturl) else ""
+    if not final_url:
+        final_url = request_url
+    try:
+        assert_github_api_url(final_url, allowed_hosts=allowed_hosts, require_https=require_https)
+    except GitHubApiUrlError:
+        close = getattr(resp, "close", None)
+        if callable(close):
+            close()
+        raise
+    return resp
 
 
 def _read_capped_bytes(stream, max_bytes: int = API_MAX_BYTES) -> bytes:
@@ -115,9 +227,9 @@ def _api_request(
     body = json.dumps(data).encode("utf-8") if data else None
     if body:
         headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    req = Request(url, data=body, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310
+        with github_api_urlopen(req, timeout=30) as resp:  # nosec B310
             raw = _read_capped_bytes(resp)
             text = raw.decode("utf-8")
             return json.loads(text) if text else {}, None

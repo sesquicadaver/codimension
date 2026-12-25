@@ -242,12 +242,20 @@ class CodimensionDebugger(QObject):
 
     def __handleClearBP(self, params):
         """Handles METHOD_CLEAR_BP"""
-        self.sigClientClearBreak.emit(params["filename"], params["line"])
+        from utils.ssh_ide_debug import remap_debug_filename
+
+        self.sigClientClearBreak.emit(remap_debug_filename(params["filename"]), params["line"])
 
     def __handleSyntaxError(self, params):
         """Handles METHOD_SYNTAX_ERROR"""
+        from utils.ssh_ide_debug import remap_debug_filename
+
         self.sigClientSyntaxError.emit(
-            self.__procuuid, params["message"], params["filename"], params["line"], params["characternumber"]
+            self.__procuuid,
+            params["message"],
+            remap_debug_filename(params["filename"]),
+            params["line"],
+            params["characternumber"],
         )
 
     def __handleVariable(self, params):
@@ -256,13 +264,17 @@ class CodimensionDebugger(QObject):
 
     def __handleBPConditionError(self, params):
         """Handles METHOD_BP_CONDITION_ERROR"""
-        self.sigClientBreakConditionError.emit(params["filename"], params["line"])
+        from utils.ssh_ide_debug import remap_debug_filename
+
+        self.sigClientBreakConditionError.emit(remap_debug_filename(params["filename"]), params["line"])
 
     def __handleException(self, params):
         """Handles METHOD_EXCEPTION"""
+        from utils.ssh_ide_debug import remap_debug_stack
+
         self.__changeDebuggerState(self.STATE_IN_IDE)
         if params:
-            stack = params["stack"]
+            stack = remap_debug_stack(params["stack"])
             if stack:
                 if stack[0] and stack[0][0] == "<string>":
                     for stackEntry in stack:
@@ -279,15 +291,17 @@ class CodimensionDebugger(QObject):
 
     def __handleCallTrace(self, params):
         """Handles METHOD_CALL_TRACE"""
+        from utils.ssh_ide_debug import remap_debug_filename
+
         isCall = params["event"] == "c"
         src = params["from"]
         dest = params["to"]
         self.sigClientCallTrace.emit(
             isCall,
-            src["filename"],
+            remap_debug_filename(src["filename"]),
             src["linenumber"],
             src["codename"],
-            dest["filename"],
+            remap_debug_filename(dest["filename"]),
             dest["linenumber"],
             dest["codename"],
         )
@@ -308,8 +322,10 @@ class CodimensionDebugger(QObject):
 
     def __handleSignal(self, params):
         """Handles METHOD_SIGNAL"""
+        from utils.ssh_ide_debug import remap_debug_filename
+
         message = params["message"]
-        fileName = params["filename"]
+        fileName = remap_debug_filename(params["filename"])
         linenumber = params["linenumber"]
         # funcName = params['function']
         # arguments = params['arguments']

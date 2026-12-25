@@ -560,7 +560,8 @@ class ProfileTableViewer(QWidget):
 
     def __onCallContextMenu(self, act):
         """Triggered when a context menu action is requested"""
-        name = str(act.data().toString())
+        payload = act.data()
+        name = "" if payload is None else str(payload)
         for index in range(0, self.__table.topLevelItemCount()):
             item = self.__table.topLevelItem(index)
             if item.match(name):

@@ -70,6 +70,8 @@ _PROBE_SCRIPT = (
     "}))"
 )
 _PROBE_TIMEOUT_SEC = 15
+_VENV_CREATE_TIMEOUT_SEC = 120
+_PIP_INSTALL_TIMEOUT_SEC = 600
 
 
 def probePythonInterpreter(python_path: str) -> dict:
@@ -883,7 +885,9 @@ def createVenvInPlace(base_python: str, venv_dir: str) -> str:
     os.makedirs(os.path.dirname(venv_dir) or ".", exist_ok=True)
     cmd = [base_python, "-m", "venv", venv_dir]
     try:
-        subprocess.run(cmd, check=True, capture_output=True, text=True)
+        subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=_VENV_CREATE_TIMEOUT_SEC)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"venv create timed out after {_VENV_CREATE_TIMEOUT_SEC}s: {venv_dir}") from exc
     except subprocess.CalledProcessError as exc:
         raise RuntimeError(f"venv create failed: {exc.stderr or exc}") from exc
     python = resolveVenvToPython(venv_dir)
@@ -945,7 +949,9 @@ def runPipInstall(cmd: list[str], *, cwd: str | None = None, project_dir: str | 
     if cmd:
         assertSafeMutableProjectPython(cmd[0], project_dir=project_dir)
     try:
-        subprocess.run(cmd, check=True, capture_output=True, text=True, cwd=cwd)
+        subprocess.run(cmd, check=True, capture_output=True, text=True, cwd=cwd, timeout=_PIP_INSTALL_TIMEOUT_SEC)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"pip install timed out after {_PIP_INSTALL_TIMEOUT_SEC}s") from exc
     except subprocess.CalledProcessError as exc:
         raise RuntimeError(f"pip install failed: {exc.stderr or exc}") from exc
 

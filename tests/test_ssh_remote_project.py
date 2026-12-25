@@ -166,7 +166,7 @@ def test_download_optional_limits(tmp_path):
     assert download_remote_tree(session, "/", str(tmp_path / "full")) == 2
     with pytest.raises(RuntimeError, match="size limit"):
         download_remote_tree(session, "/", str(tmp_path / "capped"), max_files=10, max_bytes=50)
-    # Explicit 0 = unlimited (override R185 defaults).
+    # Explicit 0 is treated as the default cap, not unlimited.
     assert download_remote_tree(session, "/", str(tmp_path / "uncapped"), max_files=0, max_bytes=0) == 2
 
 

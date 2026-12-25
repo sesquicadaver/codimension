@@ -27,6 +27,7 @@
 
 import codecs
 import codeop
+import fnmatch
 import os
 import re
 import signal
@@ -988,7 +989,6 @@ class DebugClientBase(object):
             varlist.append(("url", "str", "{0}".format(value.toString())))
             varlist.append(("scheme", "str", "{0}".format(value.scheme())))
             varlist.append(("user", "str", "{0}".format(value.userName())))
-            varlist.append(("password", "str", "{0}".format(value.password())))
             varlist.append(("host", "str", "{0}".format(value.host())))
             varlist.append(("port", "int", "{0:d}".format(value.port())))
             varlist.append(("path", "str", "{0}".format(value.path())))
@@ -1139,7 +1139,11 @@ class DebugClientBase(object):
         """Converts a filter string to a list of filter objects"""
         patternFilterObjects = []
         for pattern in filterString.split(";"):
-            patternFilterObjects.append(re.compile("^{0}$".format(pattern)))
+            pattern = pattern.strip()
+            if not pattern:
+                continue
+            # Glob wildcards only: do not compile the IDE string as a regex.
+            patternFilterObjects.append(re.compile(fnmatch.translate(pattern)))
         if scope:
             self.globalsFilterObjects = patternFilterObjects[:]
         else:

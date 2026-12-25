@@ -1,3 +1,57 @@
+2026 Dec 25
+
+* H1: GitHub REST follows redirects only on ``api.github.com`` and does
+  not forward the PAT to another host
+* H2: pixmap tab context menu iterates plugin menus with ``dict.items``
+* H3: clearing the outline selection disables Find where used instead of
+  reading ``None.itemType``
+* H4: watchpoint edit and enable emit ``sigDataAboutToBeChanged``
+* H5: Close and delete calls ``TextEditor.deleteAllBreakpoints``; the
+  margin measures qutepart ``lines`` with ``len``
+* H6: profile callers/callees menu reads ``QAction.data()`` as a Python
+  object
+* H7: Find Name without a project reads the editor ``text`` property
+* M1: download and web-cache re-check every redirect hop and refuse a
+  public-to-private host change
+* M2: interpreter probe passes a 5 s timeout into ``checkOutput``
+* M3: Git plugin GUI commands run off the GUI thread
+* M4: SSH project dialog connect/open/create run off the GUI thread
+* M5: SSH staging ``0`` restores the default file and byte caps
+* M6: ROADMAP tip is ``master@98c15088``; FORK no longer defers R180–R182
+* M7: Jedi drivers do not wait 200 ms on the GUI for the previous thread
+* M8: Jedi workers use a GUI-captured project environment snapshot
+* M9: ruff format-on-save uses the QProcess driver instead of
+  ``subprocess.run`` on the GUI
+* M10: MCP CFG and taint read ``session.sources`` before disk
+* M11: update check and verified download run off the GUI thread
+* M12: pylint uses the project tool host; rcfile generation has a timeout
+* M13: remote debug remaps filenames on the remaining protocol messages
+* M14: call-trace double-click ignores a column that fails the regex
+* M15: vulture analysis has a timeout, stdout cap, and runs off the GUI
+* M16: PlantUML subprocess and thread wait have deadlines
+* M17: import-diagram Graphviz ``checkOutput`` has a 30 s timeout
+* M18: debug prologue timeout does not touch a missing ``widget``
+* M19: dependency overlay parses the project graph off the GUI thread
+* M20: kubectl transport sets a timeout on ``subprocess.run``
+* L1: ``checkOutput`` refuses ``shell=True`` and requires an argv list
+* L2: ``getCompiledfileBinary`` checks the ``.pyc`` path and caps the read
+* L3: import-diagram participant parse runs on a worker thread
+* L4: leftover product ``print`` calls are removed
+* L5: outline ``ClassMethodScope`` iterates the current class methods
+* L6: ``CellElement.drawBadges`` draws the badge row
+* L7: debugger ``QUrl`` dump omits the password
+* L8: debugger name filters compile as globs
+* L9: ``scripts/check.sh`` matches the CI ruff and mypy scope
+* L10: constraints check errors name the constraints gate
+* L11: hidden flow-text tooltips HTML-escape the source
+* L12: import-diagram Graphviz labels escape quotes
+* L13: CML validation walks ``except*`` and ``match`` branches
+* L14: git analytics has a timeout and a Git plugin report action
+* L15: venv create and pip install helpers set subprocess timeouts
+* L17: TODO-panel ``scan_project`` caps files and time and surfaces errors
+* CI-01: disassembly tests accept ``RETURN_CONST``; wrapt import skips when
+  wrapt is absent; test and coverage jobs install Graphviz
+
 2026 Dec 20
 
 * C1: Qt plugin path falls back to ``realpath(PyQt5.__file__/Qt5/plugins)``

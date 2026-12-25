@@ -1478,6 +1478,7 @@ class CodimensionMainWindow(
         """R172/R173/R180: check Releases; verified download; optional apply."""
         import sys
 
+        from ui.threadcall import call_off_gui
         from utils.update_apply import VerifiedArtifact, apply_from_cache
         from utils.update_check import check_for_updates, format_update_message
         from utils.update_download import (
@@ -1488,7 +1489,7 @@ class CodimensionMainWindow(
 
         QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
         try:
-            result = check_for_updates()
+            result = call_off_gui(check_for_updates, timeout_ms=60000)
         finally:
             QApplication.restoreOverrideCursor()
 
@@ -1513,7 +1514,11 @@ class CodimensionMainWindow(
                 if answer == QMessageBox.Yes:
                     QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
                     try:
-                        dl = download_and_verify(latest, default_update_cache_dir())
+                        cache_dir = default_update_cache_dir()
+                        dl = call_off_gui(
+                            lambda: download_and_verify(latest, cache_dir),
+                            timeout_ms=300000,
+                        )
                     finally:
                         QApplication.restoreOverrideCursor()
                     if dl.status != "ok":

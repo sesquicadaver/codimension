@@ -1,15 +1,25 @@
 #!/bin/bash
-# Run ruff and mypy checks on codimension
+# Run the same static checks as CI: ruff, format, mypy, docs, constraints.
 set -e
 cd "$(dirname "$0")/.."
 
 echo "=== Ruff ==="
-ruff check codimension
+ruff check codimension cdmplugins
 echo "Ruff OK"
 
 echo ""
-echo "=== Mypy (core modules) ==="
+echo "=== Ruff format ==="
+ruff format --check codimension cdmplugins
+echo "Ruff format OK"
+
+echo ""
+echo "=== Mypy ==="
 # Exclude flowui/everything.py - demo file with intentional patterns
-python -m mypy codimension/parsers/flow_ast.py codimension/parsers/brief_ast.py \
-  codimension/debugger/client/bp_wp_cdm_dbg.py codimension/editor/flakesmargin.py
+python -m mypy $(find codimension cdmplugins -name '*.py' ! -path '*/flowui/everything.py')
 echo "Mypy OK"
+
+echo ""
+echo "=== Docs ==="
+python scripts/check_docs.py
+python scripts/check_constraints.py
+echo "Docs OK"

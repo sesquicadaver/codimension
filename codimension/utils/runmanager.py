@@ -845,7 +845,11 @@ class RunManager(QObject):
                 else:
                     if time.time() - startTime > HANDSHAKE_TIMEOUT:
                         # Waited too long
-                        item.widget.appendIDEMessage("Timeout: the process did not start; killing the process.")
+                        timeout_msg = "Timeout: the process did not start; killing the process."
+                        if item.widget is not None:
+                            item.widget.appendIDEMessage(timeout_msg)
+                        else:
+                            logging.error(timeout_msg)
                         item.procWrapper.stop()
                     else:
                         needNewTimer = True

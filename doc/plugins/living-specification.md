@@ -4,8 +4,8 @@
 
 <!-- markdownlint-disable MD060 -->
 
-**Версія:** 1.7  
-**Дата:** 2026-12-20  
+**Версія:** 1.11  
+**Дата:** 2026-12-25  
 **Джерело:** [plugins-implementation-plan.md](plugins-implementation-plan.md)
 
 Матриця відповідності «ТЗ → модуль → тести». Оновлюється при кожній зміні плагінів.
@@ -37,7 +37,7 @@
 | **Headless core T080–T082** | core / infrastructure | core/syntax.py, core/flow.py, infrastructure/* | tests/test_core_headless.py |
 | **ApplicationServices R101 / R236** | app | app/__init__.py, app/services.py | headless façade + fakes; create/load/switch/unload; tests/test_app_services.py; test_app_services_r236.py; T085 covers `codimension/app` |
 | **App routing R102 / R236** | ui + globals + startup | globals.py `appServices`; mainwindow / mainmenu / projectviewer / recentprojectsviewer / codimension.py | UI→app→project (no direct createNew/load/unload); **R257**/**R265** prevalidate + full detach/unload/load/attach transaction + rollback; tests/test_r102_app_routing.py, test_app_services_r257.py, test_app_services_r265.py |
-| **Smoke + wrapt R197/R276** | scripts/offscreen_gui_smoke + inspect_compat + pylintdriver | graceful Qt teardown; formatargspec for wrapt 1.12; pylint subprocess via ``pylint_python_argv`` | tests/test_r197_smoke_wrapt.py |
+| **Smoke + wrapt R197/R276** | scripts/offscreen_gui_smoke + inspect_compat + pylintdriver | graceful Qt teardown; formatargspec for wrapt 1.12; pylint subprocess via ``pylint_python_argv``; імпорт wrapt пропускається, якщо пакета немає | tests/test_r197_smoke_wrapt.py |
 | **Core import graph T085 / R100** | CI + utils | scripts/check_core_import_graph.py; utils/importutils.py | no Qt/UI in core/infrastructure/app; `importutils` Qt-free + progress callback; tests/test_importutils.py, test_t085_core_import_graph.py |
 | **MainWindow routing T083** | ui.mainwindow / mainwindow_debug | mainwindow.py, mainwindow_debug.py | MRO mixins; no extendInstance; DebuggerMixin |
 | **Lazy GlobalData T084** | utils.globals | globals.py | create-on-first-call; tests/test_globals_lazy.py |
@@ -86,11 +86,54 @@
 | **Dead abs_pos L1** | parsers.brief_ast + parsers.flow_ast | `_abs_pos` прибрано; позиції лишаються на SourceIndex/TokenIndex | tests/test_brief_positions.py, tests/conformance/test_flow_ui_coupling.py |
 | **MCP get_symbols L6** | mcp_backend.tools + core.symbol_index | фільтр file/kind без копії всього індексу; ліміт відповіді лишається | tests/test_mcp_get_symbols_l6.py, tests/test_mcp_r182.py |
 | **K8s profile outfile L3** | utils.k8s_execution | унікальне ім’я в `cwd` job; argv і job stub збігаються | tests/test_k8s_profile_outfile_l3.py |
-| **Disasm same-name L4** | analysis.disasm | обхід за `id(code)`; `dis.dis(..., depth=0)`; однакові короткі імена не зникають | tests/test_disasm_same_name_l4.py, tests/test_disasm_pyc_m13.py |
+| **Disasm same-name L4** | analysis.disasm | обхід за `id(code)`; `dis.dis(..., depth=0)`; однакові короткі імена не зникають; тести приймають `LOAD_CONST` і `RETURN_CONST` | tests/test_disasm_same_name_l4.py, tests/test_disasm_pyc_m13.py |
 | **Qt image formats L5** | utils.fileutils | `supportedImageFormats` лише на першому запиті зображення | tests/test_fileutils_image_formats_l5.py |
+| **GitHub PAT redirect H1** | cdmplugins.git.githubapi | редірект лише на `api.github.com`; PAT не йде на інший хост | tests/test_github_api_redirect_h1.py, tests/test_github_api_cap_m5.py |
+| **Pixmap plugin menu H2** | ui.pixmapwidget | `pluginMenus.items()` замість `iteritems` | tests/test_full_review_gui_h2_h7.py |
+| **Outline empty selection H3** | ui.outline | порожній вибір не читає `None.itemType` | tests/test_full_review_gui_h2_h7.py |
+| **Watchpoint model H4** | debugger.watchpointmodel | редагування/enable емітять `sigDataAboutToBeChanged` | tests/test_full_review_gui_h2_h7.py, tests/test_watchpoints.py |
+| **Close&Delete breakpoints H5** | ui.editorsmanager + editor.texteditor + editor.bpmargin | `TextEditor.deleteAllBreakpoints`; `len(lines)` | tests/test_full_review_gui_h2_h7.py |
+| **Profile call menu H6** | profiling.proftable | `QAction.data()` як Python-об’єкт | tests/test_full_review_gui_h2_h7.py |
+| **Find Name opened files H7** | ui.findname | без проєкту читає властивість `text` | tests/test_full_review_gui_h2_h7.py |
+| **Download redirect M1** | editor.qpartwrap + utils.webresourcecache + utils.httpfetch | кожен hop лишається http/https; публічний хост не йде на private | tests/test_full_review_medium.py |
+| **Interpreter probe timeout M2** | ui.runparamsdlg + utils.run | `checkOutput(..., timeout=5)` | tests/test_full_review_medium.py |
+| **Git GUI ops M3** | cdmplugins.git | GUI `run_git` через `call_off_gui`; `getStatus` лишається на VCS-потоці | tests/test_full_review_medium.py |
+| **SSH dialog off GUI M4** | ui.sshprojectdlg | connect / open / create через `call_off_gui` | tests/test_full_review_medium.py |
+| **SSH zero caps M5** | utils.ssh_remote | `0` повертає дефолтні стелі | tests/test_full_review_medium.py, tests/test_ssh_remote_project.py |
+| **Docs tip M6** | ROADMAP* + FORK* + scripts/check_docs.py | tip `master@98c15088`; R180–R182 не deferred | tests/test_full_review_medium.py, tests/test_check_docs.py |
+| **Jedi no GUI wait M7** | autocomplete.jediworker | немає `wait(200)` на GUI | tests/test_full_review_medium.py |
+| **Jedi env snapshot M8** | autocomplete.completelists + jediworker | worker бере GUI snapshot, не `GlobalData`/`QDir` | tests/test_full_review_medium.py |
+| **Ruff on-save M9** | cdmplugins.ruffformat | format-on-save через `RuffFormatDriver` QProcess | tests/test_full_review_medium.py |
+| **MCP session sources M10** | mcp_backend.tools | `get_cfg` / `analyze_taint` читають `session.sources` | tests/test_full_review_medium.py |
+| **Update check off GUI M11** | ui.mainwindow | `check_for_updates` і `download_and_verify` через `call_off_gui` | tests/test_full_review_medium.py |
+| **Pylint tool host M12** | cdmplugins.pylint | tool host + rcfile timeout 15s | tests/test_full_review_medium.py |
+| **Debug remap M13** | debugger.server | remap на ClearBP, SyntaxError, Exception, CallTrace, BPCondition, Signal | tests/test_full_review_medium.py |
+| **Call trace regex M14** | debugger.calltraceviewer | unmatched column не відкриває файл | tests/test_full_review_medium.py |
+| **Vulture timeout M15** | analysis.notused | timeout, stdout cap, off GUI | tests/test_full_review_medium.py |
+| **PlantUML timeout M16** | utils.plantumlcache | `timeout=30`, `wait(5000)` | tests/test_full_review_medium.py |
+| **Graphviz timeout M17** | diagram.plaindotparser | `checkOutput(..., timeout=30)` | tests/test_full_review_medium.py |
+| **Prologue widget M18** | utils.runmanager | timeout перевіряє `item.widget is not None` | tests/test_full_review_medium.py |
+| **Deps overlay worker M19** | utils.dependency_overlay + editor.flowuiwidget | parse графа поза GUI; notify без повторного parse | tests/test_full_review_medium.py, tests/test_dependency_overlay.py |
+| **kubectl timeout M20** | utils.k8s_execution | `subprocess.run(..., timeout=...)` | tests/test_full_review_medium.py |
+| **checkOutput no shell L1** | utils.run | `useShell=True` відхиляється; argv-список | tests/test_full_review_low.py |
+| **pyc binary gate L2** | analysis.disasm | `getCompiledfileBinary` кличе `assert_allowed_pyc_path` і стелю байтів | tests/test_full_review_low.py |
+| **Import diagram parse worker L3** | diagram.importsdgm | розбір учасників на worker; без `briefModinfoCache` на GUI | tests/test_full_review_low.py, tests/test_import_diagram_no_processevents.py |
+| **Product print L4** | flowui.docitems + editor.qpartwrap | немає `print`; debug через `logging` | tests/test_full_review_low.py |
+| **Outline class methods L5** | ui.outlinebrowser | `ClassMethodScope` ітерує `currentItem.childItems` | tests/test_full_review_low.py |
+| **Badge draw L6** | flowui.cellelement | `drawBadges` малює `aboveBadges` | tests/test_full_review_low.py |
+| **QUrl password L7** | debugger.client.clientbase | дамп без `password` | tests/test_full_review_low.py |
+| **Variable filter glob L8** | debugger.client.clientbase | фільтр як glob, не сирий regex | tests/test_full_review_low.py |
+| **check.sh CI scope L9** | scripts/check.sh | ruff/format/mypy як у CI | tests/test_full_review_low.py |
+| **Constraints message L10** | scripts/check_constraints.py | помилка називає constraints gate | tests/test_full_review_low.py |
+| **Hidden tooltip escape L11** | flowui.textmixin | прихований текст через `html.escape` | tests/test_full_review_low.py |
+| **Graphviz quotes L12** | diagram.importsdgm | лапки в підписах екрануються | tests/test_full_review_low.py |
+| **CML match/except* L13** | flowui.cml | валідація обходить `match` і `except*` | tests/test_full_review_low.py |
+| **Git analytics timeout L14** | utils.git_analytics + cdmplugins.git | timeout і пункт меню звіту | tests/test_full_review_low.py, tests/test_git_analytics.py |
+| **Venv helper timeout L15** | utils.venvbootstrap | create/pip мають timeout | tests/test_full_review_low.py |
+| **TODO scan caps L17** | cdmplugins.todopanel.todoscanner | стеля файлів/часу; помилки не ковтаються | tests/test_full_review_low.py, tests/test_todoscanner.py |
 | **Language lookup GUI** | ui.language_lookup + editor.texteditor | definition/references поза GUI; без WaitCursor на час LSP | tests/test_language_lookup_gui.py |
-| **Import diagram Graphviz** | diagram.importsdgm | layout Graphviz у worker; сцена лишається на GUI | tests/test_import_diagram_layout_thread.py |
-| **Import diagram parse yield** | diagram.importsdgm | розбір учасників без `processEvents`; один файл на оберт циклу подій | tests/test_import_diagram_no_processevents.py |
+| **Import diagram Graphviz** | diagram.importsdgm + .github/workflows/ci.yml | layout Graphviz у worker; сцена лишається на GUI; CI ставить `graphviz`; без `dot` тести пропускаються | tests/test_import_diagram_layout_thread.py |
+| **Import diagram parse yield** | diagram.importsdgm | розбір учасників без `processEvents`; worker-потік | tests/test_import_diagram_no_processevents.py |
 | **Jedi occurrences GUI** | autocomplete.jediworker + editor.texteditor | occurrences поза GUI; без WaitCursor | tests/test_jedi_occurrences_gui.py |
 | **Import diagram scan thread** | diagram.importsdgm + utils.fileutils | скан каталогу/проєкту поза GUI; той самий набір і порядок файлів | tests/test_import_diagram_scan_thread.py |
 | **Find where used GUI** | ui.mainwindow + autocomplete.jediworker | дисковий Jedi для браузерів поза GUI; без WaitCursor | tests/test_find_where_used_gui.py |

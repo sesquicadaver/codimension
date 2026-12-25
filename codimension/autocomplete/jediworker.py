@@ -14,11 +14,14 @@ one: stale results are dropped when they arrive.
 from __future__ import annotations
 
 from autocomplete.completelists import (
+    apply_jedi_environment,
+    clear_jedi_environment,
     completion_from_snapshot,
     definitions_from_snapshot,
     occurrences_from_disk,
     occurrences_from_snapshot,
     signatures_from_snapshot,
+    snapshot_jedi_environment,
 )
 from ui.qt import QObject, QThread, QTimer, pyqtSignal
 
@@ -40,6 +43,10 @@ class _JediWorker(QObject):
     def run(self) -> None:
         """Compute the requested Jedi result and emit it."""
         try:
+            env = self.__payload.get("jediEnv")
+            if not env:
+                raise RuntimeError("Jedi worker is missing the GUI environment snapshot")
+            apply_jedi_environment(env)
             text = self.__payload["text"]
             file_name = self.__payload["fileName"]
             line = self.__payload["line"]
@@ -63,6 +70,8 @@ class _JediWorker(QObject):
             self.sigFinished.emit(self.__generation, self.__kind, result)
         except Exception as exc:
             self.sigFailed.emit(self.__generation, self.__kind, str(exc) or exc.__class__.__name__)
+        finally:
+            clear_jedi_environment()
 
 
 class JediTaskDriver(QObject):
@@ -76,6 +85,7 @@ class JediTaskDriver(QObject):
         self.__generation: int = 0
         self.__thread: QThread | None = None
         self.__worker: _JediWorker | None = None
+        self.__orphans: list[QThread] = []
         self.__pending: tuple[str, dict] | None = None
         self.__timer = QTimer(self)
         self.__timer.setSingleShot(True)
@@ -88,7 +98,9 @@ class JediTaskDriver(QObject):
     def request(self, kind: str, payload: dict) -> int:
         """Queue ``kind`` with debounce and return the new generation id."""
         self.__generation += 1
-        self.__pending = (kind, payload)
+        snap = dict(payload)
+        snap["jediEnv"] = snapshot_jedi_environment()
+        self.__pending = (kind, snap)
         self.__timer.start(JEDI_DEBOUNCE_MS)
         return self.__generation
 
@@ -127,7 +139,9 @@ class JediTaskDriver(QObject):
             previous_running = False
         if previous_running and previous is not None:
             previous.quit()
-            previous.wait(200)
+            if previous not in self.__orphans:
+                self.__orphans.append(previous)
+                previous.finished.connect(self.__dropOrphan)
         self.__worker = _JediWorker(generation, kind, payload)
         self.__thread = QThread(self)
         self.__worker.moveToThread(self.__thread)
@@ -141,12 +155,20 @@ class JediTaskDriver(QObject):
         self.__thread.finished.connect(self.__onThreadFinished)
         self.__thread.start()
 
+    def __dropOrphan(self) -> None:
+        """Forget a previous Jedi thread after it has stopped."""
+        sender = self.sender()
+        if sender in self.__orphans:
+            self.__orphans.remove(sender)
+
     def __onThreadFinished(self) -> None:
         """Drop worker references after the native thread has stopped."""
         sender = self.sender()
         if sender is self.__thread:
             self.__worker = None
             self.__thread = None
+        elif sender in self.__orphans:
+            self.__orphans.remove(sender)
 
     def __onFinished(self, generation: int, kind: str, result: object) -> None:
         if generation != self.__generation:
@@ -173,6 +195,10 @@ class _JediDiskWorker(QObject):
     def run(self) -> None:
         """Read the file, resolve occurrences, and emit serializable records."""
         try:
+            env = self.__payload.get("jediEnv")
+            if not env:
+                raise RuntimeError("Jedi disk worker is missing the GUI environment snapshot")
+            apply_jedi_environment(env)
             result = occurrences_from_disk(
                 self.__payload["fileName"],
                 self.__payload["line"],
@@ -181,6 +207,8 @@ class _JediDiskWorker(QObject):
             self.sigFinished.emit(self.__generation, result)
         except Exception as exc:
             self.sigFailed.emit(self.__generation, str(exc) or exc.__class__.__name__)
+        finally:
+            clear_jedi_environment()
 
 
 class JediDiskLookupDriver(QObject):
@@ -194,6 +222,7 @@ class JediDiskLookupDriver(QObject):
         self.__generation: int = 0
         self.__thread: QThread | None = None
         self.__worker: _JediDiskWorker | None = None
+        self.__orphans: list[QThread] = []
 
     def generation(self) -> int:
         """Current request generation."""
@@ -210,8 +239,12 @@ class JediDiskLookupDriver(QObject):
             previous_running = False
         if previous_running and previous is not None:
             previous.quit()
-            previous.wait(200)
-        self.__worker = _JediDiskWorker(generation, payload)
+            if previous not in self.__orphans:
+                self.__orphans.append(previous)
+                previous.finished.connect(self.__dropOrphan)
+        snap = dict(payload)
+        snap["jediEnv"] = snapshot_jedi_environment()
+        self.__worker = _JediDiskWorker(generation, snap)
         self.__thread = QThread(self)
         self.__worker.moveToThread(self.__thread)
         self.__thread.started.connect(self.__worker.run)
@@ -243,12 +276,20 @@ class JediDiskLookupDriver(QObject):
         self.__worker = None
         self.__thread = None
 
+    def __dropOrphan(self) -> None:
+        """Forget a previous disk Jedi thread after it has stopped."""
+        sender = self.sender()
+        if sender in self.__orphans:
+            self.__orphans.remove(sender)
+
     def __onThreadFinished(self) -> None:
         """Drop worker references after the native thread has stopped."""
         sender = self.sender()
         if sender is self.__thread:
             self.__worker = None
             self.__thread = None
+        elif sender in self.__orphans:
+            self.__orphans.remove(sender)
 
     def __onFinished(self, generation: int, result: object) -> None:
         if generation != self.__generation:
