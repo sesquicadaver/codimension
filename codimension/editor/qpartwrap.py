@@ -523,17 +523,17 @@ class QutepartWrapper(Qutepart):
         QDesktopServices.openUrl(QUrl(url))
 
     def printUserData(self):
-        """Debug purpose member to print the highlight data"""
+        """Log highlight data for the current cursor (debug aid)."""
         line, pos = self.cursorPosition
         if self._highlighter is None:
-            print(str(line + 1) + ":" + str(pos + 1) + " no highlight")
+            logging.debug("%s:%s no highlight", line + 1, pos + 1)
             return
         block = self.document().findBlockByNumber(line)
         data = block.userData()
         if data is None:
-            print(str(line + 1) + ":" + str(pos + 1) + " None")
+            logging.debug("%s:%s None", line + 1, pos + 1)
             return
-        print(str(line + 1) + ":" + str(pos + 1) + " " + repr(data.data))
+        logging.debug("%s:%s %r", line + 1, pos + 1, data.data)
 
     def removeTrailingWhitespaces(self):
         """Removes trailing whitespaces"""

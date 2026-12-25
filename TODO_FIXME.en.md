@@ -38,23 +38,23 @@ IDs in this section are findings from the full code review. They are distinct fr
 | M18 | Debug prologue timeout touches `item.widget`, which is `None` | P2 | ✅ |
 | M19 | Dependency overlay parses up to 250 files on the GUI during flow redraw | P2 | ✅ |
 | M20 | kubectl transport sets no timeout on `subprocess.run` | P2 | ✅ |
-| L1 | `checkOutput` still has a `shell=True` branch | P3 | 🔓 OPEN |
-| L2 | `getCompiledfileBinary` skips `assert_allowed_pyc_path` and reads the whole file | P3 | 🔓 OPEN |
-| L3 | Import diagram parses participants on the GUI | P3 | 🔓 OPEN |
-| L4 | Leftover `print` calls in product code | P3 | 🔓 OPEN |
-| L5 | `ClassMethodScope` in the outline browser iterates a leftover `item` | P3 | 🔓 OPEN |
-| L6 | `CellElement.drawBadges` calls itself recursively | P3 | 🔓 OPEN |
-| L7 | Debugger variable dump includes `QUrl.password` | P3 | 🔓 OPEN |
-| L8 | Variable filter compiles the string as a regex | P3 | 🔓 OPEN |
-| L9 | `scripts/check.sh` is narrower than CI | P3 | 🔓 OPEN |
-| L10 | `scripts/check_constraints.py` prints “docs check failed” on error | P3 | 🔓 OPEN |
-| L11 | Hidden flow text tooltip lacks `html.escape` | P3 | 🔓 OPEN |
-| L12 | `DgmModule.toGraphviz` does not escape quotes | P3 | 🔓 OPEN |
-| L13 | `validateCMLComments` does not walk `except*` and `match` branches | P3 | 🔓 OPEN |
-| L14 | `git_analytics.build_git_analytics` has no timeout and no product caller | P3 | 🔓 OPEN |
-| L15 | `createVenvInPlace` / `runPipInstall` have no timeout | P3 | 🔓 OPEN |
+| L1 | `checkOutput` still has a `shell=True` branch | P3 | ✅ |
+| L2 | `getCompiledfileBinary` skips `assert_allowed_pyc_path` and reads the whole file | P3 | ✅ |
+| L3 | Import diagram parses participants on the GUI | P3 | ✅ |
+| L4 | Leftover `print` calls in product code | P3 | ✅ |
+| L5 | `ClassMethodScope` in the outline browser iterates a leftover `item` | P3 | ✅ |
+| L6 | `CellElement.drawBadges` calls itself recursively | P3 | ✅ |
+| L7 | Debugger variable dump includes `QUrl.password` | P3 | ✅ |
+| L8 | Variable filter compiles the string as a regex | P3 | ✅ |
+| L9 | `scripts/check.sh` is narrower than CI | P3 | ✅ |
+| L10 | `scripts/check_constraints.py` prints “docs check failed” on error | P3 | ✅ |
+| L11 | Hidden flow text tooltip lacks `html.escape` | P3 | ✅ |
+| L12 | `DgmModule.toGraphviz` does not escape quotes | P3 | ✅ |
+| L13 | `validateCMLComments` does not walk `except*` and `match` branches | P3 | ✅ |
+| L14 | `git_analytics.build_git_analytics` has no timeout and no product caller | P3 | ✅ |
+| L15 | `createVenvInPlace` / `runPipInstall` have no timeout | P3 | ✅ |
 | L16 | Interface `NotImplementedError` | P3 | subclass contract, not a stub |
-| L17 | TODO-panel `scan_project` has no file/time cap and swallows exceptions | P3 | 🔓 OPEN |
+| L17 | TODO-panel `scan_project` has no file/time cap and swallows exceptions | P3 | ✅ |
 
 ## Linear fixes 2026-12-20 (review @ 7a956464)
 

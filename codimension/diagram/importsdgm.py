@@ -24,7 +24,7 @@ import os
 import os.path
 import threading
 
-from cdmpyparser import getBriefModuleInfoFromMemory
+from cdmpyparser import getBriefModuleInfoFromFile, getBriefModuleInfoFromMemory
 from ui.qt import (
     QApplication,
     QCheckBox,
@@ -41,14 +41,13 @@ from ui.qt import (
     QVBoxLayout,
     pyqtSignal,
 )
-from utils.fileutils import isPythonFile, isPythonFileHeadless
+from utils.fileutils import isPythonFileHeadless
 from utils.globals import GlobalData
 from utils.importutils import (
     collectOptionalImportNamesFromFiles,
     getRequirementsHint,
     getUnresolvedPackageNames,
     import_label_text,
-    join_connection_labels,
     resolveImports,
 )
 from utils.pixmapcache import getPixmap
@@ -73,6 +72,11 @@ def layout_import_graph(dot_source, dpi_x, dpi_y):
     graph = getGraphFromDescriptionData(dot_source)
     graph.normalize(dpi_x, dpi_y)
     return graph
+
+
+def escape_graphviz_label(text):
+    """Escape a Graphviz quoted-label value."""
+    return str(text or "").replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
 def collect_directory_python_files(root, should_cancel=None):
@@ -154,6 +158,198 @@ class _ImportScanWorker(QObject):
             self.sigFailed.emit(str(exc) or exc.__class__.__name__)
 
 
+class ImportParseSnapshot:
+    """GUI-captured inputs for an off-thread import-diagram parse."""
+
+    def __init__(self, what, path, buf, files, options, project_dir):
+        self.what = what
+        self.path = path
+        self.buf = buf
+        self.files = list(files or [])
+        self.options = options
+        self.project_dir = project_dir or ""
+
+
+def _module_title(fName):
+    """Extract a module name out of the file name."""
+    baseTitle = os.path.basename(fName).split(".")[0]
+    if baseTitle != "__init__":
+        return baseTitle
+    dirName = os.path.dirname(fName)
+    topDir = os.path.basename(dirName)
+    return topDir + "(" + baseTitle + ")"
+
+
+def _is_local_or_project(fName, resolvedPath, project_dir):
+    """True if the module is a project one or is in the nested dirs."""
+    if resolvedPath is None:
+        return False
+    if not os.path.isabs(resolvedPath):
+        return False
+    if project_dir:
+        try:
+            resolved = os.path.realpath(resolvedPath)
+            root = os.path.realpath(project_dir)
+            if resolved == root or resolved.startswith(root.rstrip(os.path.sep) + os.path.sep):
+                return True
+        except OSError:
+            pass
+    resolvedDir = os.path.dirname(resolvedPath)
+    baseDir = os.path.dirname(fName)
+    return resolvedDir.startswith(baseDir)
+
+
+def _add_box_info(box, info, options):
+    """Copy brief-module members onto a diagram box when options ask for them."""
+    if info.docstring is not None:
+        box.docstring = info.docstring.text
+    if options.includeClasses:
+        for klass in info.classes:
+            box.classes.append(klass)
+    if options.includeFuncs:
+        for func in info.functions:
+            box.funcs.append(func)
+    if options.includeGlobs:
+        for glob in info.globals:
+            box.globs.append(glob)
+    if options.includeConnText:
+        for imp in info.imports:
+            box.imports.append(imp)
+
+
+def _system_wide_docstring(path):
+    """Return a system-wide module docstring without Qt file classification."""
+    if not isPythonFileHeadless(path):
+        return ""
+    try:
+        info = getBriefModuleInfoFromFile(path)
+        if info.docstring is not None:
+            return info.docstring.text
+    except Exception:
+        return ""
+    return ""
+
+
+def _add_docstring_box(model, info, fName, modBoxName, options):
+    """Add a docstring box when the diagram options request one."""
+    if not options.includeDocs or info.docstring is None:
+        return
+    docBox = DgmDocstring()
+    docBox.docstring = info.docstring
+    docBox.refFile = fName
+    docBoxName = model.addDocstringBox(docBox)
+    conn = DgmConnection()
+    conn.kind = DgmConnection.ModuleDoc
+    conn.source = modBoxName
+    conn.target = docBoxName
+    model.addConnection(conn)
+    rank = DgmRank()
+    rank.firstObj = modBoxName
+    rank.secondObj = docBoxName
+    model.addRank(rank)
+
+
+def _add_file_to_model(model, info, fName, options, project_dir, errors):
+    """Add one parsed participant to ``model`` (safe off the GUI thread)."""
+    if fName.endswith("__init__.py"):
+        if not info.classes and not info.functions and not info.globals and not info.imports:
+            return
+
+    modBox = DgmModule()
+    modBox.refFile = os.path.realpath(fName) if fName else fName
+    modBox.kind = DgmModule.ModuleOfInterest
+    modBox.title = _module_title(modBox.refFile)
+    _add_box_info(modBox, info, options)
+    modBoxName = model.addModule(modBox)
+    _add_docstring_box(model, info, fName, modBoxName, options)
+
+    resolvedImports, resolve_errors = resolveImports(fName, info.imports)
+    if resolve_errors:
+        errors.extend(resolve_errors)
+
+    for item in resolvedImports:
+        importName = item[0]
+        resolvedPath = item[1]
+        importedNames = item[2]
+        impBox = DgmModule()
+        impBox.title = importName
+        if _is_local_or_project(fName, resolvedPath, project_dir):
+            impBox.kind = DgmModule.OtherProjectModule
+            impBox.refFile = os.path.realpath(resolvedPath)
+            if isPythonFileHeadless(resolvedPath):
+                otherInfo = getBriefModuleInfoFromFile(resolvedPath)
+                _add_box_info(impBox, otherInfo, options)
+        elif resolvedPath is None:
+            impBox.kind = DgmModule.UnknownModule
+        elif os.path.isabs(resolvedPath):
+            impBox.kind = DgmModule.SystemWideModule
+            impBox.refFile = os.path.realpath(resolvedPath)
+            impBox.docstring = _system_wide_docstring(resolvedPath)
+        else:
+            impBox.kind = DgmModule.BuiltInModule
+
+        impBoxName = model.addModule(impBox)
+        impConn = DgmConnection()
+        impConn.kind = DgmConnection.ModuleDependency
+        impConn.source = modBoxName
+        impConn.target = impBoxName
+        if options.includeConnText:
+            for impWhat in importedNames:
+                text = import_label_text(impWhat)
+                if text:
+                    impConn.labels.append(text)
+        model.addConnection(impConn)
+
+
+def build_import_diagram_model(snapshot, should_cancel=None, on_progress=None):
+    """Parse participants and return ``(model, errors)``. Safe off the GUI thread."""
+    model = ImportDiagramModel()
+    errors: list[str] = []
+    if snapshot.what == ImportsDiagramDialog.SingleBuffer:
+        info = getBriefModuleInfoFromMemory(str(snapshot.buf))
+        _add_file_to_model(model, info, snapshot.path, snapshot.options, snapshot.project_dir, errors)
+        if on_progress is not None:
+            on_progress(1, snapshot.path)
+        return model, errors
+
+    files = snapshot.files
+    if snapshot.what == ImportsDiagramDialog.SingleFile and not files:
+        files = [snapshot.path]
+    for index, fName in enumerate(files):
+        if should_cancel is not None and should_cancel():
+            break
+        if on_progress is not None:
+            on_progress(index + 1, fName)
+        info = getBriefModuleInfoFromFile(fName)
+        _add_file_to_model(model, info, fName, snapshot.options, snapshot.project_dir, errors)
+    return model, errors
+
+
+class _ImportParseWorker(QObject):
+    """Parse import-diagram participants off the GUI thread."""
+
+    sigFinished = pyqtSignal(object, object)
+    sigProgress = pyqtSignal(int, str)
+    sigFailed = pyqtSignal(str)
+
+    def __init__(self, snapshot, cancel_event):
+        QObject.__init__(self)
+        self.__snapshot = snapshot
+        self.__cancel = cancel_event
+
+    def run(self):
+        """Build the diagram model and emit it with collected import errors."""
+        try:
+            model, errors = build_import_diagram_model(
+                self.__snapshot,
+                should_cancel=self.__cancel.is_set,
+                on_progress=lambda index, name: self.sigProgress.emit(index, name),
+            )
+            self.sigFinished.emit(model, errors)
+        except Exception as exc:
+            self.sigFailed.emit(str(exc) or exc.__class__.__name__)
+
+
 class _ImportLayoutWorker(QObject):
     """Graphviz layout for one import diagram."""
 
@@ -192,7 +388,12 @@ class DgmConnection:
         """Serialize the connection in graphviz format"""
         attributes = 'id="' + self.objName + '", arrowhead=none'
         # Labels may historically hold ImportWhat objects from brief_ast; coerce.
-        label = join_connection_labels(self.labels)
+        parts = []
+        for item in self.labels or ():
+            text = import_label_text(item)
+            if text:
+                parts.append(escape_graphviz_label(text))
+        label = "\\n".join(parts)
         if label != "":
             attributes += ', label="' + label + '", fontname=Arial, fontsize=10'
 
@@ -214,8 +415,7 @@ class DgmDocstring:
 
     def toGraphviz(self):
         """Serialize the docstring box in graphviz format"""
-        escapedText = self.docstring.text.replace("\n", "\\n")
-        escapedText = escapedText.replace('"', '\\"')
+        escapedText = escape_graphviz_label(self.docstring.text)
         attributes = "shape=box, fontname=Arial, fontsize=10"
         return self.objName + " [ " + attributes + ', label="' + escapedText + '" ];'
 
@@ -251,15 +451,15 @@ class DgmModule:
         for klass in self.classes:
             if classesPart != "":
                 classesPart += "\\n"
-            classesPart += klass.name
+            classesPart += escape_graphviz_label(klass.name)
         for func in self.funcs:
             if funcsPart != "":
                 funcsPart += "\\n"
-            funcsPart += func.name
+            funcsPart += escape_graphviz_label(func.name)
         for glob in self.globs:
             if globsPart != "":
                 globsPart += "\\n"
-            globsPart += glob.name
+            globsPart += escape_graphviz_label(glob.name)
 
         spareForTopBottom = "\\n"
 
@@ -272,7 +472,7 @@ class DgmModule:
                 + attributes
                 + ', label="'
                 + spareForTopBottom
-                + self.title
+                + escape_graphviz_label(self.title)
                 + "\\n"
                 + classesPart
                 + "\\n"
@@ -281,7 +481,7 @@ class DgmModule:
                 + globsPart
                 + '" ];'
             )
-        return self.objName + " [ " + attributes + ', label="' + self.title + '" ];'
+        return self.objName + " [ " + attributes + ', label="' + escape_graphviz_label(self.title) + '" ];'
 
     def isProjectModule(self):
         """True if belongs to the project or the dir of interest"""
@@ -320,7 +520,13 @@ class DgmRank:
 
     def toGraphviz(self):
         """Serialize the rank in graphviz format"""
-        return '{ rank=same; "' + self.firstObj + '"; "' + self.secondObj + '"; }'
+        return (
+            '{ rank=same; "'
+            + escape_graphviz_label(self.firstObj)
+            + '"; "'
+            + escape_graphviz_label(self.secondObj)
+            + '"; }'
+        )
 
 
 class ImportDiagramModel:
@@ -583,6 +789,8 @@ class ImportsDiagramProgress(QDialog):
         self.__layoutWorker = None
         self.__scanThread = None
         self.__scanWorker = None
+        self.__parseThread = None
+        self.__parseWorker = None
         self.__scanCancel = threading.Event()
         self.__parseIndex = 0
 
@@ -651,157 +859,8 @@ class ImportsDiagramProgress(QDialog):
         self.__path = os.path.realpath(self.__path)
         self.__participantFiles = collect_directory_python_files(self.__path)
 
-    def __addBoxInfo(self, box, info):
-        """Adds information to the given box if so configured"""
-        if info.docstring is not None:
-            box.docstring = info.docstring.text
-
-        if self.__options.includeClasses:
-            for klass in info.classes:
-                box.classes.append(klass)
-
-        if self.__options.includeFuncs:
-            for func in info.functions:
-                box.funcs.append(func)
-
-        if self.__options.includeGlobs:
-            for glob in info.globals:
-                box.globs.append(glob)
-
-        if self.__options.includeConnText:
-            for imp in info.imports:
-                box.imports.append(imp)
-
-    def __addDocstringBox(self, info, fName, modBoxName):
-        """Adds a docstring box if needed"""
-        if self.__options.includeDocs:
-            if info.docstring is not None:
-                docBox = DgmDocstring()
-                docBox.docstring = info.docstring
-                docBox.refFile = fName
-
-                # Add the box and its connection
-                docBoxName = self.dataModel.addDocstringBox(docBox)
-
-                conn = DgmConnection()
-                conn.kind = DgmConnection.ModuleDoc
-                conn.source = modBoxName
-                conn.target = docBoxName
-                self.dataModel.addConnection(conn)
-
-                # Add rank for better layout
-                rank = DgmRank()
-                rank.firstObj = modBoxName
-                rank.secondObj = docBoxName
-                self.dataModel.addRank(rank)
-
-    def __getSytemWideImportDocstring(self, path):
-        """Provides the system wide module docstring"""
-        if isPythonFile(path):
-            try:
-                info = GlobalData().briefModinfoCache.get(path)
-                if info.docstring is not None:
-                    return info.docstring.text
-            except Exception:
-                pass
-        return ""
-
-    @staticmethod
-    def __getModuleTitle(fName):
-        """Extracts a module name out of the file name"""
-        baseTitle = os.path.basename(fName).split(".")[0]
-        if baseTitle != "__init__":
-            return baseTitle
-
-        # __init__ is not very descriptive. Add a top level dir.
-        dirName = os.path.dirname(fName)
-        topDir = os.path.basename(dirName)
-        return topDir + "(" + baseTitle + ")"
-
-    @staticmethod
-    def __isLocalOrProject(fName, resolvedPath):
-        """True if the module is a project one or is in the nested dirs"""
-        if resolvedPath is None:
-            return False
-        if not os.path.isabs(resolvedPath):
-            return False
-        if GlobalData().project.isProjectFile(resolvedPath):
-            return True
-
-        resolvedDir = os.path.dirname(resolvedPath)
-        baseDir = os.path.dirname(fName)
-        return resolvedDir.startswith(baseDir)
-
-    def __addSingleFileToDataModel(self, info, fName):
-        """Adds a single file to the data model"""
-        if fName.endswith("__init__.py"):
-            if not info.classes and not info.functions and not info.globals and not info.imports:
-                # Skip dummy init files
-                return
-
-        modBox = DgmModule()
-        modBox.refFile = os.path.realpath(fName) if fName else fName
-
-        modBox.kind = DgmModule.ModuleOfInterest
-        modBox.title = self.__getModuleTitle(modBox.refFile)
-
-        self.__addBoxInfo(modBox, info)
-        modBoxName = self.dataModel.addModule(modBox)
-        self.__addDocstringBox(info, fName, modBoxName)
-
-        # Analyze what was imported
-        resolvedImports, errors = resolveImports(fName, info.imports)
-        if errors:
-            self.__allImportErrors.extend(errors)
-
-        for item in resolvedImports:
-            importName = item[0]  # from name
-            resolvedPath = item[1]  # 'built-in', None or absolute path
-            importedNames = item[2]  # list of strings
-
-            impBox = DgmModule()
-            impBox.title = importName
-
-            if self.__isLocalOrProject(fName, resolvedPath):
-                impBox.kind = DgmModule.OtherProjectModule
-                impBox.refFile = os.path.realpath(resolvedPath)
-                if isPythonFile(resolvedPath):
-                    otherInfo = GlobalData().briefModinfoCache.get(resolvedPath)
-                    self.__addBoxInfo(impBox, otherInfo)
-            else:
-                if resolvedPath is None:
-                    # e.g. 'import sys' will have None for the path
-                    impBox.kind = DgmModule.UnknownModule
-                elif os.path.isabs(resolvedPath):
-                    impBox.kind = DgmModule.SystemWideModule
-                    impBox.refFile = os.path.realpath(resolvedPath)
-                    impBox.docstring = self.__getSytemWideImportDocstring(resolvedPath)
-                else:
-                    # e.g. 'import time' will have 'built-in' in the path
-                    impBox.kind = DgmModule.BuiltInModule
-
-            impBoxName = self.dataModel.addModule(impBox)
-
-            impConn = DgmConnection()
-            impConn.kind = DgmConnection.ModuleDependency
-            impConn.source = modBoxName
-            impConn.target = impBoxName
-
-            if self.__options.includeConnText:
-                for impWhat in importedNames:
-                    text = import_label_text(impWhat)
-                    if text:
-                        impConn.labels.append(text)
-            self.dataModel.addConnection(impConn)
-
     def __process(self):
-        """Start participant discovery, then parse one file per event-loop turn.
-
-        Import resolution temporarily replaces ``sys.path`` and ``sys.modules``.
-        That work stays on the GUI thread. The dialog yields with
-        ``QTimer.singleShot`` and does not pump the Qt event loop, so a nested
-        event pump cannot re-enter the parse.
-        """
+        """Start participant discovery, then parse the model off the GUI thread."""
         # Intermediate working data
         self.__participantFiles = []
         self.__projectImportDirs = []
@@ -870,53 +929,67 @@ class ImportsDiagramProgress(QDialog):
         self.__beginParse()
 
     def __beginParse(self):
-        """Read import dirs and parse one participant per event-loop turn."""
+        """Snapshot GUI inputs and parse participants on a worker thread."""
         try:
-            self.__projectImportDirs = GlobalData().project.getImportDirsAsAbsolutePaths()
             if self.__cancelRequest:
                 QApplication.restoreOverrideCursor()
                 self.close()
                 return
-            self.progressBar.setRange(0, max(1, len(self.__participantFiles)))
-            QTimer.singleShot(0, self.__parseNext)
+            project = GlobalData().project
+            project_dir = project.getProjectDir() if project.isLoaded() else ""
+            files = list(self.__participantFiles or [])
+            self.progressBar.setRange(0, max(1, len(files) or 1))
+            snapshot = ImportParseSnapshot(
+                self.__what,
+                self.__path,
+                self.__buf,
+                files,
+                self.__options,
+                project_dir,
+            )
+            self.__scanCancel.clear()
+            self.__parseWorker = _ImportParseWorker(snapshot, self.__scanCancel)
+            self.__parseThread = QThread(self)
+            self.__parseWorker.moveToThread(self.__parseThread)
+            self.__parseThread.started.connect(self.__parseWorker.run)
+            self.__parseWorker.sigProgress.connect(self.__onParseProgress)
+            self.__parseWorker.sigFinished.connect(self.__onParseFinished)
+            self.__parseWorker.sigFailed.connect(self.__onParseFailed)
+            self.__parseWorker.sigFinished.connect(self.__parseThread.quit)
+            self.__parseWorker.sigFailed.connect(self.__parseThread.quit)
+            self.__parseWorker.sigFinished.connect(self.__parseWorker.deleteLater)
+            self.__parseWorker.sigFailed.connect(self.__parseWorker.deleteLater)
+            self.__parseThread.start()
         except Exception as exc:
             self.__failProgress(exc)
 
-    def __parseNext(self):
-        """Parse the next participant, then yield back to the event loop."""
+    def __onParseProgress(self, index, fName):
+        """Update the progress label while the worker parses one file."""
         if not self.__inProgress:
             return
-        try:
-            if self.__cancelRequest:
-                QApplication.restoreOverrideCursor()
-                self.dataModel.clear()
-                self.__inProgress = False
-                self.close()
-                return
+        self.progressBar.setValue(index)
+        if fName:
+            self.infoLabel.setText("Analyzing " + str(fName) + "...")
 
-            if self.__what == ImportsDiagramDialog.SingleBuffer:
-                if self.__parseIndex == 0:
-                    info = getBriefModuleInfoFromMemory(str(self.__buf))
-                    self.__addSingleFileToDataModel(info, self.__path)
-                    self.__parseIndex = 1
-                    self.progressBar.setValue(1)
-                self.__finishParse()
-                return
+    def __onParseFailed(self, message):
+        """Close the progress dialog when participant parse fails."""
+        self.__failProgress(Exception(message))
 
-            files = self.__participantFiles or []
-            if self.__parseIndex < len(files):
-                fName = files[self.__parseIndex]
-                self.progressBar.setValue(self.__parseIndex + 1)
-                self.infoLabel.setText("Analyzing " + fName + "...")
-                info = GlobalData().briefModinfoCache.get(fName)
-                self.__addSingleFileToDataModel(info, fName)
-                self.__parseIndex += 1
-                QTimer.singleShot(0, self.__parseNext)
-                return
-
-            self.__finishParse()
-        except Exception as exc:
-            self.__failProgress(exc)
+    def __onParseFinished(self, model, errors):
+        """Install the worker model and start Graphviz layout."""
+        if not self.__inProgress:
+            return
+        if self.__cancelRequest:
+            QApplication.restoreOverrideCursor()
+            if model is not None:
+                model.clear()
+            self.dataModel.clear()
+            self.__inProgress = False
+            self.close()
+            return
+        self.dataModel = model if model is not None else ImportDiagramModel()
+        self.__allImportErrors = list(errors or [])
+        self.__finishParse()
 
     def __finishParse(self):
         """Drop scan state and start Graphviz layout off the GUI thread."""

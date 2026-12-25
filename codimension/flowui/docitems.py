@@ -115,7 +115,6 @@ class DocCellBase(CommentCellBase, ColorMixin, IconMixin, QGraphicsRectItem):
         self.height = self.minHeight
         self.width = self.minWidth
 
-        print(f"Render for: {self.text} height: {self.height} width: {self.width}")
         return (self.width, self.height)
 
     def adjustWidth(self):
@@ -126,11 +125,9 @@ class DocCellBase(CommentCellBase, ColorMixin, IconMixin, QGraphicsRectItem):
         The width of this cell will take whatever is needed considering
         the comment shift to the left.
         """
-        print(f"adjust width 1 for: {self.text}")
         if self.kind == CellElement.ABOVE_DOC:
             return
 
-        print(f"ADJUSTMENT was: {self.width}")
         cellToTheLeft = self.canvas.cells[self.addr[1]][self.addr[0] - 1]
         settings = self.canvas.settings
         spareWidth = cellToTheLeft.width - cellToTheLeft.minWidth
@@ -140,7 +137,6 @@ class DocCellBase(CommentCellBase, ColorMixin, IconMixin, QGraphicsRectItem):
         else:
             self.minWidth = cellWidth - spareWidth
         self.width = self.minWidth
-        print(f"ADJUSTMENT became: {self.width}")
 
     def draw(self, scene, baseX, baseY):
         """Draws the cell"""

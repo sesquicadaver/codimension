@@ -4,7 +4,7 @@
 
 <!-- markdownlint-disable MD060 -->
 
-**Версія:** 1.9  
+**Версія:** 1.10  
 **Дата:** 2026-12-25  
 **Джерело:** [plugins-implementation-plan.md](plugins-implementation-plan.md)
 
@@ -115,9 +115,25 @@
 | **Prologue widget M18** | utils.runmanager | timeout перевіряє `item.widget is not None` | tests/test_full_review_medium.py |
 | **Deps overlay worker M19** | utils.dependency_overlay + editor.flowuiwidget | parse графа поза GUI; notify без повторного parse | tests/test_full_review_medium.py, tests/test_dependency_overlay.py |
 | **kubectl timeout M20** | utils.k8s_execution | `subprocess.run(..., timeout=...)` | tests/test_full_review_medium.py |
+| **checkOutput no shell L1** | utils.run | `useShell=True` відхиляється; argv-список | tests/test_full_review_low.py |
+| **pyc binary gate L2** | analysis.disasm | `getCompiledfileBinary` кличе `assert_allowed_pyc_path` і стелю байтів | tests/test_full_review_low.py |
+| **Import diagram parse worker L3** | diagram.importsdgm | розбір учасників на worker; без `briefModinfoCache` на GUI | tests/test_full_review_low.py, tests/test_import_diagram_no_processevents.py |
+| **Product print L4** | flowui.docitems + editor.qpartwrap | немає `print`; debug через `logging` | tests/test_full_review_low.py |
+| **Outline class methods L5** | ui.outlinebrowser | `ClassMethodScope` ітерує `currentItem.childItems` | tests/test_full_review_low.py |
+| **Badge draw L6** | flowui.cellelement | `drawBadges` малює `aboveBadges` | tests/test_full_review_low.py |
+| **QUrl password L7** | debugger.client.clientbase | дамп без `password` | tests/test_full_review_low.py |
+| **Variable filter glob L8** | debugger.client.clientbase | фільтр як glob, не сирий regex | tests/test_full_review_low.py |
+| **check.sh CI scope L9** | scripts/check.sh | ruff/format/mypy як у CI | tests/test_full_review_low.py |
+| **Constraints message L10** | scripts/check_constraints.py | помилка називає constraints gate | tests/test_full_review_low.py |
+| **Hidden tooltip escape L11** | flowui.textmixin | прихований текст через `html.escape` | tests/test_full_review_low.py |
+| **Graphviz quotes L12** | diagram.importsdgm | лапки в підписах екрануються | tests/test_full_review_low.py |
+| **CML match/except* L13** | flowui.cml | валідація обходить `match` і `except*` | tests/test_full_review_low.py |
+| **Git analytics timeout L14** | utils.git_analytics + cdmplugins.git | timeout і пункт меню звіту | tests/test_full_review_low.py, tests/test_git_analytics.py |
+| **Venv helper timeout L15** | utils.venvbootstrap | create/pip мають timeout | tests/test_full_review_low.py |
+| **TODO scan caps L17** | cdmplugins.todopanel.todoscanner | стеля файлів/часу; помилки не ковтаються | tests/test_full_review_low.py, tests/test_todoscanner.py |
 | **Language lookup GUI** | ui.language_lookup + editor.texteditor | definition/references поза GUI; без WaitCursor на час LSP | tests/test_language_lookup_gui.py |
 | **Import diagram Graphviz** | diagram.importsdgm | layout Graphviz у worker; сцена лишається на GUI | tests/test_import_diagram_layout_thread.py |
-| **Import diagram parse yield** | diagram.importsdgm | розбір учасників без `processEvents`; один файл на оберт циклу подій | tests/test_import_diagram_no_processevents.py |
+| **Import diagram parse yield** | diagram.importsdgm | розбір учасників без `processEvents`; worker-потік | tests/test_import_diagram_no_processevents.py |
 | **Jedi occurrences GUI** | autocomplete.jediworker + editor.texteditor | occurrences поза GUI; без WaitCursor | tests/test_jedi_occurrences_gui.py |
 | **Import diagram scan thread** | diagram.importsdgm + utils.fileutils | скан каталогу/проєкту поза GUI; той самий набір і порядок файлів | tests/test_import_diagram_scan_thread.py |
 | **Find where used GUI** | ui.mainwindow + autocomplete.jediworker | дисковий Jedi для браузерів поза GUI; без WaitCursor | tests/test_find_where_used_gui.py |

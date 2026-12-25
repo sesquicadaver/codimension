@@ -339,11 +339,11 @@ class OutlineBrowser(FilesBrowser):
                 if currentItem is not srcModel.rootItem:
                     self.__expandItem(currentItem)
                 found = False
-                for item in item.childItems:
-                    if item.itemType == FunctionItemType:
-                        if self.__funcMatch(item.sourceObj, scopeObj.line):
-                            self.__selectItem(item)
-                            currentItem = item
+                for child in currentItem.childItems:
+                    if child.itemType == FunctionItemType:
+                        if self.__funcMatch(child.sourceObj, scopeObj.line):
+                            self.__selectItem(child)
+                            currentItem = child
                             found = True
                             break
                 if found:

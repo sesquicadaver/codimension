@@ -38,23 +38,23 @@ ID цього розділу — знахідки `docs/full-code-review.md`. В
 | M18 | Таймаут прологу debug звертається до `item.widget`, який є `None` | P2 | ✅ |
 | M19 | Overlay залежностей парсить до 250 файлів на GUI під час redraw flow | P2 | ✅ |
 | M20 | kubectl transport не ставить timeout на `subprocess.run` | P2 | ✅ |
-| L1 | `checkOutput` лишає гілку `shell=True` | P3 | 🔓 OPEN |
-| L2 | `getCompiledfileBinary` не кличе `assert_allowed_pyc_path` і читає весь файл | P3 | 🔓 OPEN |
-| L3 | Імпортна діаграма парсить учасників на GUI | P3 | 🔓 OPEN |
-| L4 | Залишкові `print` у продукті | P3 | 🔓 OPEN |
-| L5 | `ClassMethodScope` в outline browser ітерує залишковий `item` | P3 | 🔓 OPEN |
-| L6 | `CellElement.drawBadges` рекурсивно кличе себе | P3 | 🔓 OPEN |
-| L7 | Дамп змінних debugger включає `QUrl.password` | P3 | 🔓 OPEN |
-| L8 | Фільтр змінних компілює рядок як regex | P3 | 🔓 OPEN |
-| L9 | `scripts/check.sh` вужчий за CI | P3 | 🔓 OPEN |
-| L10 | `scripts/check_constraints.py` при помилці пише «docs check failed» | P3 | 🔓 OPEN |
-| L11 | Tooltip прихованого тексту flow без `html.escape` | P3 | 🔓 OPEN |
-| L12 | `DgmModule.toGraphviz` не екранує лапки | P3 | 🔓 OPEN |
-| L13 | `validateCMLComments` не обходить `except*` і гілки `match` | P3 | 🔓 OPEN |
-| L14 | `git_analytics.build_git_analytics` без timeout і без продуктового виклику | P3 | 🔓 OPEN |
-| L15 | `createVenvInPlace` / `runPipInstall` без timeout | P3 | 🔓 OPEN |
+| L1 | `checkOutput` лишає гілку `shell=True` | P3 | ✅ |
+| L2 | `getCompiledfileBinary` не кличе `assert_allowed_pyc_path` і читає весь файл | P3 | ✅ |
+| L3 | Імпортна діаграма парсить учасників на GUI | P3 | ✅ |
+| L4 | Залишкові `print` у продукті | P3 | ✅ |
+| L5 | `ClassMethodScope` в outline browser ітерує залишковий `item` | P3 | ✅ |
+| L6 | `CellElement.drawBadges` рекурсивно кличе себе | P3 | ✅ |
+| L7 | Дамп змінних debugger включає `QUrl.password` | P3 | ✅ |
+| L8 | Фільтр змінних компілює рядок як regex | P3 | ✅ |
+| L9 | `scripts/check.sh` вужчий за CI | P3 | ✅ |
+| L10 | `scripts/check_constraints.py` при помилці пише «docs check failed» | P3 | ✅ |
+| L11 | Tooltip прихованого тексту flow без `html.escape` | P3 | ✅ |
+| L12 | `DgmModule.toGraphviz` не екранує лапки | P3 | ✅ |
+| L13 | `validateCMLComments` не обходить `except*` і гілки `match` | P3 | ✅ |
+| L14 | `git_analytics.build_git_analytics` без timeout і без продуктового виклику | P3 | ✅ |
+| L15 | `createVenvInPlace` / `runPipInstall` без timeout | P3 | ✅ |
 | L16 | Інтерфейсні `NotImplementedError` | P3 | контракт підкласів, не заглушка |
-| L17 | `scan_project` у TODO-панелі без стелі файлів/часу і ковтає винятки | P3 | 🔓 OPEN |
+| L17 | `scan_project` у TODO-панелі без стелі файлів/часу і ковтає винятки | P3 | ✅ |
 
 ## Лінійні виправлення 2026-12-20 (огляд @ 7a956464)
 

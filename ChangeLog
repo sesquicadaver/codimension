@@ -33,6 +33,22 @@
 * M18: debug prologue timeout does not touch a missing ``widget``
 * M19: dependency overlay parses the project graph off the GUI thread
 * M20: kubectl transport sets a timeout on ``subprocess.run``
+* L1: ``checkOutput`` refuses ``shell=True`` and requires an argv list
+* L2: ``getCompiledfileBinary`` checks the ``.pyc`` path and caps the read
+* L3: import-diagram participant parse runs on a worker thread
+* L4: leftover product ``print`` calls are removed
+* L5: outline ``ClassMethodScope`` iterates the current class methods
+* L6: ``CellElement.drawBadges`` draws the badge row
+* L7: debugger ``QUrl`` dump omits the password
+* L8: debugger name filters compile as globs
+* L9: ``scripts/check.sh`` matches the CI ruff and mypy scope
+* L10: constraints check errors name the constraints gate
+* L11: hidden flow-text tooltips HTML-escape the source
+* L12: import-diagram Graphviz labels escape quotes
+* L13: CML validation walks ``except*`` and ``match`` branches
+* L14: git analytics has a timeout and a Git plugin report action
+* L15: venv create and pip install helpers set subprocess timeouts
+* L17: TODO-panel ``scan_project`` caps files and time and surfaces errors
 
 2026 Dec 20
 

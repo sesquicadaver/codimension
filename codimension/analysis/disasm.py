@@ -38,6 +38,7 @@ from utils.fileutils import makeTempFile, saveToFile
 OPT_NO_OPTIMIZATION = 0
 OPT_OPTIMIZE_ASSERT = 1
 OPT_OPTIMIZE_DOCSTRINGS = 2
+MAX_PYC_BYTES = 32 * 1024 * 1024
 
 _CONVERSION = {
     OPT_NO_OPTIMIZATION: "no optimization",
@@ -274,8 +275,14 @@ def getCompiledfileBinary(pycPath, pyPath, optimization, forBuffer=False):
     """Reads the .pyc file and provides the plain text disassembly"""
     props = [("Python version", platform.python_version()), ("Python interpreter path", sys.executable)]
 
+    assert_allowed_pyc_path(pycPath, pyPath)
+    size = os.path.getsize(pycPath)
+    if size > MAX_PYC_BYTES:
+        raise Exception("Refusing to read .pyc larger than " + str(MAX_PYC_BYTES) + " bytes: " + str(pycPath))
     with open(pycPath, "rb") as pycFile:
-        content = pycFile.read()
+        content = pycFile.read(MAX_PYC_BYTES + 1)
+    if len(content) > MAX_PYC_BYTES:
+        raise Exception("Refusing to read .pyc larger than " + str(MAX_PYC_BYTES) + " bytes: " + str(pycPath))
 
     # Python 3.7+ .pyc header: magic (4) + flags (4) + timestamp (4) + size (4)
     magic = content[0:4]

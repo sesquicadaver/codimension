@@ -4,7 +4,7 @@
 
 <!-- markdownlint-disable MD060 -->
 
-**Version:** 1.9  
+**Version:** 1.10  
 **Date:** 2026-12-25  
 **Source:** [plugins-implementation-plan.md](plugins-implementation-plan.md)
 
@@ -115,9 +115,25 @@ Requirements-to-module-to-tests matrix. Updated with every plugin change.
 | **Prologue widget M18** | utils.runmanager | timeout checks `item.widget is not None` | tests/test_full_review_medium.py |
 | **Deps overlay worker M19** | utils.dependency_overlay + editor.flowuiwidget | graph parse off the GUI; notify does not reparse | tests/test_full_review_medium.py, tests/test_dependency_overlay.py |
 | **kubectl timeout M20** | utils.k8s_execution | `subprocess.run(..., timeout=...)` | tests/test_full_review_medium.py |
+| **checkOutput no shell L1** | utils.run | `useShell=True` is refused; argv list required | tests/test_full_review_low.py |
+| **pyc binary gate L2** | analysis.disasm | `getCompiledfileBinary` calls `assert_allowed_pyc_path` and caps bytes | tests/test_full_review_low.py |
+| **Import diagram parse worker L3** | diagram.importsdgm | participant parse on a worker; GUI does not call `briefModinfoCache` | tests/test_full_review_low.py, tests/test_import_diagram_no_processevents.py |
+| **Product print L4** | flowui.docitems + editor.qpartwrap | no `print`; debug goes through `logging` | tests/test_full_review_low.py |
+| **Outline class methods L5** | ui.outlinebrowser | `ClassMethodScope` iterates `currentItem.childItems` | tests/test_full_review_low.py |
+| **Badge draw L6** | flowui.cellelement | `drawBadges` draws `aboveBadges` | tests/test_full_review_low.py |
+| **QUrl password L7** | debugger.client.clientbase | dump omits `password` | tests/test_full_review_low.py |
+| **Variable filter glob L8** | debugger.client.clientbase | filter compiled as a glob, not raw regex | tests/test_full_review_low.py |
+| **check.sh CI scope L9** | scripts/check.sh | ruff/format/mypy match CI | tests/test_full_review_low.py |
+| **Constraints message L10** | scripts/check_constraints.py | error names the constraints gate | tests/test_full_review_low.py |
+| **Hidden tooltip escape L11** | flowui.textmixin | hidden text goes through `html.escape` | tests/test_full_review_low.py |
+| **Graphviz quotes L12** | diagram.importsdgm | quotes in labels are escaped | tests/test_full_review_low.py |
+| **CML match/except* L13** | flowui.cml | validation walks `match` and `except*` | tests/test_full_review_low.py |
+| **Git analytics timeout L14** | utils.git_analytics + cdmplugins.git | timeout plus a report menu action | tests/test_full_review_low.py, tests/test_git_analytics.py |
+| **Venv helper timeout L15** | utils.venvbootstrap | create/pip set a timeout | tests/test_full_review_low.py |
+| **TODO scan caps L17** | cdmplugins.todopanel.todoscanner | file/time caps; errors are not swallowed | tests/test_full_review_low.py, tests/test_todoscanner.py |
 | **Language lookup GUI** | ui.language_lookup + editor.texteditor | definition/references off the GUI thread; no WaitCursor for the LSP call | tests/test_language_lookup_gui.py |
 | **Import diagram Graphviz** | diagram.importsdgm | Graphviz layout on a worker; scene build stays on the GUI thread | tests/test_import_diagram_layout_thread.py |
-| **Import diagram parse yield** | diagram.importsdgm | participant parse without `processEvents`; one file per event-loop turn | tests/test_import_diagram_no_processevents.py |
+| **Import diagram parse yield** | diagram.importsdgm | participant parse without `processEvents`; worker thread | tests/test_import_diagram_no_processevents.py |
 | **Jedi occurrences GUI** | autocomplete.jediworker + editor.texteditor | occurrences off the GUI thread; no WaitCursor | tests/test_jedi_occurrences_gui.py |
 | **Import diagram scan thread** | diagram.importsdgm + utils.fileutils | directory/project scan off the GUI thread; same file set and order | tests/test_import_diagram_scan_thread.py |
 | **Find where used GUI** | ui.mainwindow + autocomplete.jediworker | browser disk Jedi off the GUI thread; no WaitCursor | tests/test_find_where_used_gui.py |

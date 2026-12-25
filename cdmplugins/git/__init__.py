@@ -136,6 +136,7 @@ class GitPlugin(VersionControlSystemInterface):
         parentMenu.addAction("Switch branch", self.__onSwitchBranch)
         parentMenu.addAction("Create pull request...", self.__onCreatePR)
         parentMenu.addAction("View pull requests", self.__onViewPRs)
+        parentMenu.addAction("Git analytics...", self.__onGitAnalytics)
 
     def populateFileContextMenu(self, parentMenu):
         """Populate the file context menu."""
@@ -212,6 +213,30 @@ class GitPlugin(VersionControlSystemInterface):
         self.ide.showStatusBarMessage("PR created: " + (url or ""), 5000)
         if url:
             self.PathChanged.emit(root)
+
+    def __onGitAnalytics(self):
+        """Show a churn/hotspot report for the current repository."""
+        from ui.threadcall import call_off_gui
+        from utils.git_analytics import GitAnalyticsError, build_git_analytics, format_git_analytics_report
+
+        path = self.__get_repo_path()
+        root = find_git_root(path)
+        if root is None:
+            QMessageBox.warning(
+                self.ide.mainWindow,
+                "Git",
+                "Not a Git repository. Open a project or file in a Git repo.",
+            )
+            return
+        try:
+            report = call_off_gui(lambda: build_git_analytics(root), timeout_ms=65000)
+        except Exception as exc:
+            message = str(exc) or exc.__class__.__name__
+            if isinstance(exc, GitAnalyticsError):
+                message = str(exc)
+            QMessageBox.warning(self.ide.mainWindow, "Git analytics", message)
+            return
+        QMessageBox.information(self.ide.mainWindow, "Git analytics", format_git_analytics_report(report))
 
     def __onViewPRs(self):
         """View pull requests in browser or output."""

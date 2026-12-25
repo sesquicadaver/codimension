@@ -720,14 +720,16 @@ def getNoArgsEnvironment(params):
 
 
 def checkOutput(cmdLine, useShell=False, timeout=None):
-    """Wrapper around Subprocess.check_output which respects encoding"""
+    """Run ``cmdLine`` as an argv list and return decoded stdout.
+
+    ``useShell`` is rejected: product callers pass an argument list so the
+    process never goes through a shell.
+    """
     if useShell:
-        if not isinstance(cmdLine, str):
-            raise Exception("Running via shell requires the command line as a string")
-    else:
-        if not isinstance(cmdLine, list):
-            raise Exception("Running without shell requires the command line as a list")
-    return check_output(cmdLine, stderr=STDOUT, shell=useShell, timeout=timeout).decode(DEFAULT_ENCODING)  # nosec B602
+        raise Exception("checkOutput refuses shell=True; pass the command as a list")
+    if not isinstance(cmdLine, list):
+        raise Exception("Running without shell requires the command line as a list")
+    return check_output(cmdLine, stderr=STDOUT, shell=False, timeout=timeout).decode(DEFAULT_ENCODING)
 
 
 if __name__ == "__main__":
