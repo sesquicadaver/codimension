@@ -55,6 +55,7 @@ IDs in this section are findings from the full code review. They are distinct fr
 | L15 | `createVenvInPlace` / `runPipInstall` have no timeout | P3 | ✅ |
 | L16 | Interface `NotImplementedError` | P3 | subclass contract, not a stub |
 | L17 | TODO-panel `scan_project` has no file/time cap and swallows exceptions | P3 | ✅ |
+| CI-01 | GitHub pytest: `RETURN_CONST` on 3.12+, clean venv lacks `dot`/`wrapt` | P2 | ✅ |
 
 ## Linear fixes 2026-12-20 (review @ 7a956464)
 

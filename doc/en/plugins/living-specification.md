@@ -4,7 +4,7 @@
 
 <!-- markdownlint-disable MD060 -->
 
-**Version:** 1.10  
+**Version:** 1.11  
 **Date:** 2026-12-25  
 **Source:** [plugins-implementation-plan.md](plugins-implementation-plan.md)
 
@@ -37,7 +37,7 @@ Requirements-to-module-to-tests matrix. Updated with every plugin change.
 | **Headless core T080–T082** | core / infrastructure | core/syntax.py, core/flow.py, infrastructure/* | tests/test_core_headless.py |
 | **ApplicationServices R101 / R236** | app | app/__init__.py, app/services.py | headless façade + fakes; create/load/switch/unload; tests/test_app_services.py; test_app_services_r236.py; T085 covers `codimension/app` |
 | **App routing R102 / R236** | ui + globals + startup | globals.py `appServices`; mainwindow / mainmenu / projectviewer / recentprojectsviewer / codimension.py | UI→app→project (no direct createNew/load/unload); **R257**/**R265** prevalidate + full detach/unload/load/attach transaction + rollback; tests/test_r102_app_routing.py, test_app_services_r257.py, test_app_services_r265.py |
-| **Smoke + wrapt R197/R276** | scripts/offscreen_gui_smoke + inspect_compat + pylintdriver | graceful Qt teardown; formatargspec for wrapt 1.12; pylint subprocess via ``pylint_python_argv`` | tests/test_r197_smoke_wrapt.py |
+| **Smoke + wrapt R197/R276** | scripts/offscreen_gui_smoke + inspect_compat + pylintdriver | graceful Qt teardown; formatargspec for wrapt 1.12; pylint subprocess via ``pylint_python_argv``; wrapt import skips when the package is absent | tests/test_r197_smoke_wrapt.py |
 | **Core import graph T085 / R100** | CI + utils | scripts/check_core_import_graph.py; utils/importutils.py | no Qt/UI in core/infrastructure/app; `importutils` Qt-free + progress callback; tests/test_importutils.py, test_t085_core_import_graph.py |
 | **MainWindow routing T083** | ui.mainwindow / mainwindow_debug | mainwindow.py, mainwindow_debug.py | MRO mixins; no extendInstance; DebuggerMixin |
 | **Lazy GlobalData T084** | utils.globals | globals.py | create-on-first-call; tests/test_globals_lazy.py |
@@ -86,7 +86,7 @@ Requirements-to-module-to-tests matrix. Updated with every plugin change.
 | **Dead abs_pos L1** | parsers.brief_ast + parsers.flow_ast | unused `_abs_pos` removed; positions stay on SourceIndex/TokenIndex | tests/test_brief_positions.py, tests/conformance/test_flow_ui_coupling.py |
 | **MCP get_symbols L6** | mcp_backend.tools + core.symbol_index | file/kind filter without copying the whole index; response cap stays | tests/test_mcp_get_symbols_l6.py, tests/test_mcp_r182.py |
 | **K8s profile outfile L3** | utils.k8s_execution | unique name under job `cwd`; argv and job stub match | tests/test_k8s_profile_outfile_l3.py |
-| **Disasm same-name L4** | analysis.disasm | walk keyed by `id(code)`; `dis.dis(..., depth=0)`; equal short names stay visible | tests/test_disasm_same_name_l4.py, tests/test_disasm_pyc_m13.py |
+| **Disasm same-name L4** | analysis.disasm | walk keyed by `id(code)`; `dis.dis(..., depth=0)`; equal short names stay visible; tests accept `LOAD_CONST` and `RETURN_CONST` | tests/test_disasm_same_name_l4.py, tests/test_disasm_pyc_m13.py |
 | **Qt image formats L5** | utils.fileutils | `supportedImageFormats` only on the first image query | tests/test_fileutils_image_formats_l5.py |
 | **GitHub PAT redirect H1** | cdmplugins.git.githubapi | redirects stay on `api.github.com`; PAT is not sent to another host | tests/test_github_api_redirect_h1.py, tests/test_github_api_cap_m5.py |
 | **Pixmap plugin menu H2** | ui.pixmapwidget | `pluginMenus.items()` instead of `iteritems` | tests/test_full_review_gui_h2_h7.py |
@@ -132,7 +132,7 @@ Requirements-to-module-to-tests matrix. Updated with every plugin change.
 | **Venv helper timeout L15** | utils.venvbootstrap | create/pip set a timeout | tests/test_full_review_low.py |
 | **TODO scan caps L17** | cdmplugins.todopanel.todoscanner | file/time caps; errors are not swallowed | tests/test_full_review_low.py, tests/test_todoscanner.py |
 | **Language lookup GUI** | ui.language_lookup + editor.texteditor | definition/references off the GUI thread; no WaitCursor for the LSP call | tests/test_language_lookup_gui.py |
-| **Import diagram Graphviz** | diagram.importsdgm | Graphviz layout on a worker; scene build stays on the GUI thread | tests/test_import_diagram_layout_thread.py |
+| **Import diagram Graphviz** | diagram.importsdgm + .github/workflows/ci.yml | Graphviz layout on a worker; scene build stays on the GUI thread; CI installs `graphviz`; tests skip when `dot` is missing | tests/test_import_diagram_layout_thread.py |
 | **Import diagram parse yield** | diagram.importsdgm | participant parse without `processEvents`; worker thread | tests/test_import_diagram_no_processevents.py |
 | **Jedi occurrences GUI** | autocomplete.jediworker + editor.texteditor | occurrences off the GUI thread; no WaitCursor | tests/test_jedi_occurrences_gui.py |
 | **Import diagram scan thread** | diagram.importsdgm + utils.fileutils | directory/project scan off the GUI thread; same file set and order | tests/test_import_diagram_scan_thread.py |

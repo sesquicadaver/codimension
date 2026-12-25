@@ -163,6 +163,8 @@ jobs:
             requirements-runtime.txt
             constraints.txt
             pyproject.toml
+      - name: Install Graphviz
+        run: sudo apt-get update && sudo apt-get install -y graphviz
       - name: Pytest with coverage floor
         run: |
           python -m venv .venv
@@ -200,6 +202,8 @@ jobs:
             constraints.txt
             pyproject.toml
 
+      - name: Install Graphviz
+        run: sudo apt-get update && sudo apt-get install -y graphviz
       - name: Install and pytest
         run: |
           python -m venv .venv

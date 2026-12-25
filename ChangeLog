@@ -49,6 +49,8 @@
 * L14: git analytics has a timeout and a Git plugin report action
 * L15: venv create and pip install helpers set subprocess timeouts
 * L17: TODO-panel ``scan_project`` caps files and time and surfaces errors
+* CI-01: disassembly tests accept ``RETURN_CONST``; wrapt import skips when
+  wrapt is absent; test and coverage jobs install Graphviz
 
 2026 Dec 20
 

@@ -55,6 +55,7 @@ ID цього розділу — знахідки `docs/full-code-review.md`. В
 | L15 | `createVenvInPlace` / `runPipInstall` без timeout | P3 | ✅ |
 | L16 | Інтерфейсні `NotImplementedError` | P3 | контракт підкласів, не заглушка |
 | L17 | `scan_project` у TODO-панелі без стелі файлів/часу і ковтає винятки | P3 | ✅ |
+| CI-01 | Pytest на GitHub: `RETURN_CONST` на 3.12+, немає `dot`/`wrapt` у чистому venv | P2 | ✅ |
 
 ## Лінійні виправлення 2026-12-20 (огляд @ 7a956464)
 

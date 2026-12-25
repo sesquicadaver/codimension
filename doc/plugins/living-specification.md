@@ -4,7 +4,7 @@
 
 <!-- markdownlint-disable MD060 -->
 
-**Версія:** 1.10  
+**Версія:** 1.11  
 **Дата:** 2026-12-25  
 **Джерело:** [plugins-implementation-plan.md](plugins-implementation-plan.md)
 
@@ -37,7 +37,7 @@
 | **Headless core T080–T082** | core / infrastructure | core/syntax.py, core/flow.py, infrastructure/* | tests/test_core_headless.py |
 | **ApplicationServices R101 / R236** | app | app/__init__.py, app/services.py | headless façade + fakes; create/load/switch/unload; tests/test_app_services.py; test_app_services_r236.py; T085 covers `codimension/app` |
 | **App routing R102 / R236** | ui + globals + startup | globals.py `appServices`; mainwindow / mainmenu / projectviewer / recentprojectsviewer / codimension.py | UI→app→project (no direct createNew/load/unload); **R257**/**R265** prevalidate + full detach/unload/load/attach transaction + rollback; tests/test_r102_app_routing.py, test_app_services_r257.py, test_app_services_r265.py |
-| **Smoke + wrapt R197/R276** | scripts/offscreen_gui_smoke + inspect_compat + pylintdriver | graceful Qt teardown; formatargspec for wrapt 1.12; pylint subprocess via ``pylint_python_argv`` | tests/test_r197_smoke_wrapt.py |
+| **Smoke + wrapt R197/R276** | scripts/offscreen_gui_smoke + inspect_compat + pylintdriver | graceful Qt teardown; formatargspec for wrapt 1.12; pylint subprocess via ``pylint_python_argv``; імпорт wrapt пропускається, якщо пакета немає | tests/test_r197_smoke_wrapt.py |
 | **Core import graph T085 / R100** | CI + utils | scripts/check_core_import_graph.py; utils/importutils.py | no Qt/UI in core/infrastructure/app; `importutils` Qt-free + progress callback; tests/test_importutils.py, test_t085_core_import_graph.py |
 | **MainWindow routing T083** | ui.mainwindow / mainwindow_debug | mainwindow.py, mainwindow_debug.py | MRO mixins; no extendInstance; DebuggerMixin |
 | **Lazy GlobalData T084** | utils.globals | globals.py | create-on-first-call; tests/test_globals_lazy.py |
@@ -86,7 +86,7 @@
 | **Dead abs_pos L1** | parsers.brief_ast + parsers.flow_ast | `_abs_pos` прибрано; позиції лишаються на SourceIndex/TokenIndex | tests/test_brief_positions.py, tests/conformance/test_flow_ui_coupling.py |
 | **MCP get_symbols L6** | mcp_backend.tools + core.symbol_index | фільтр file/kind без копії всього індексу; ліміт відповіді лишається | tests/test_mcp_get_symbols_l6.py, tests/test_mcp_r182.py |
 | **K8s profile outfile L3** | utils.k8s_execution | унікальне ім’я в `cwd` job; argv і job stub збігаються | tests/test_k8s_profile_outfile_l3.py |
-| **Disasm same-name L4** | analysis.disasm | обхід за `id(code)`; `dis.dis(..., depth=0)`; однакові короткі імена не зникають | tests/test_disasm_same_name_l4.py, tests/test_disasm_pyc_m13.py |
+| **Disasm same-name L4** | analysis.disasm | обхід за `id(code)`; `dis.dis(..., depth=0)`; однакові короткі імена не зникають; тести приймають `LOAD_CONST` і `RETURN_CONST` | tests/test_disasm_same_name_l4.py, tests/test_disasm_pyc_m13.py |
 | **Qt image formats L5** | utils.fileutils | `supportedImageFormats` лише на першому запиті зображення | tests/test_fileutils_image_formats_l5.py |
 | **GitHub PAT redirect H1** | cdmplugins.git.githubapi | редірект лише на `api.github.com`; PAT не йде на інший хост | tests/test_github_api_redirect_h1.py, tests/test_github_api_cap_m5.py |
 | **Pixmap plugin menu H2** | ui.pixmapwidget | `pluginMenus.items()` замість `iteritems` | tests/test_full_review_gui_h2_h7.py |
@@ -132,7 +132,7 @@
 | **Venv helper timeout L15** | utils.venvbootstrap | create/pip мають timeout | tests/test_full_review_low.py |
 | **TODO scan caps L17** | cdmplugins.todopanel.todoscanner | стеля файлів/часу; помилки не ковтаються | tests/test_full_review_low.py, tests/test_todoscanner.py |
 | **Language lookup GUI** | ui.language_lookup + editor.texteditor | definition/references поза GUI; без WaitCursor на час LSP | tests/test_language_lookup_gui.py |
-| **Import diagram Graphviz** | diagram.importsdgm | layout Graphviz у worker; сцена лишається на GUI | tests/test_import_diagram_layout_thread.py |
+| **Import diagram Graphviz** | diagram.importsdgm + .github/workflows/ci.yml | layout Graphviz у worker; сцена лишається на GUI; CI ставить `graphviz`; без `dot` тести пропускаються | tests/test_import_diagram_layout_thread.py |
 | **Import diagram parse yield** | diagram.importsdgm | розбір учасників без `processEvents`; worker-потік | tests/test_import_diagram_no_processevents.py |
 | **Jedi occurrences GUI** | autocomplete.jediworker + editor.texteditor | occurrences поза GUI; без WaitCursor | tests/test_jedi_occurrences_gui.py |
 | **Import diagram scan thread** | diagram.importsdgm + utils.fileutils | скан каталогу/проєкту поза GUI; той самий набір і порядок файлів | tests/test_import_diagram_scan_thread.py |

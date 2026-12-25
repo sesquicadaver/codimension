@@ -3,12 +3,15 @@
 
 from __future__ import annotations
 
+import shutil
 import threading
 
 import parsers  # noqa: F401
 import pytest
 from diagram.importsdgm import _ImportLayoutWorker, layout_import_graph
 from ui.qt import QEventLoop, QThread, QTimer
+
+pytestmark = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz 'dot' is not installed")
 
 
 def test_layout_import_graph_builds_nodes(qapp) -> None:
