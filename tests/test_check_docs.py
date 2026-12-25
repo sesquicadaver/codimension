@@ -99,6 +99,7 @@ def test_repo_docs_check_passes(check_docs):
         + check_docs.check_python_matrix(ROOT)
         + check_docs.check_bilingual_and_audit(ROOT)
         + check_docs.check_stale_ssh_debug_claims(ROOT)
+        + check_docs.check_roadmap_tip_and_fork(ROOT)
     )
     assert errors == [], errors
 

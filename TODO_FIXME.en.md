@@ -18,26 +18,26 @@ IDs in this section are findings from the full code review. They are distinct fr
 | H5 | Close&Delete of a text tab stops at `deleteAllBreakpoints` | P1 | ✅ |
 | H6 | Profile callers/callees menu calls `QAction.data().toString()` | P1 | ✅ |
 | H7 | Find Name without a project calls `.text()` instead of the property | P1 | ✅ |
-| M1 | Download and web-cache check scheme only on the initial URL | P2 | 🔓 OPEN |
-| M2 | `probe_python3_interpreter` calls `checkOutput` with no timeout on the GUI | P2 | 🔓 OPEN |
-| M3 | Git plugin commands run on the GUI thread | P2 | 🔓 OPEN |
-| M4 | SSH dialog waits for connect / open on the GUI under WaitCursor | P2 | 🔓 OPEN |
-| M5 | SSH staging caps are disabled by zero | P2 | 🔓 OPEN |
-| M6 | Remaining docs drift: ROADMAP tip and FORK R180–R182 | P2 | 🔓 OPEN |
-| M7 | Jedi driver may wait up to 200 ms on the GUI for the previous thread | P2 | 🔓 OPEN |
-| M8 | Jedi worker reads `GlobalData` and `QDir` | P2 | 🔓 OPEN |
-| M9 | ruff format-on-save calls `subprocess.run` on the GUI | P2 | 🔓 OPEN |
-| M10 | MCP `get_cfg` and `analyze_taint` read disk, not `session.sources` | P2 | 🔓 OPEN |
-| M11 | Update check and download hold the GUI under WaitCursor | P2 | 🔓 OPEN |
-| M12 | pylint starts via `sys.executable`; rcfile generation has no deadline | P2 | 🔓 OPEN |
-| M13 | Remote debug remaps filenames in only some messages | P2 | 🔓 OPEN |
-| M14 | Call-trace double-click uses names without a regex check | P2 | 🔓 OPEN |
-| M15 | Dead-code analysis reads vulture on the GUI with no timeout | P2 | 🔓 OPEN |
-| M16 | PlantUML: `subprocess.call` and `thread.wait()` have no timeout | P2 | 🔓 OPEN |
-| M17 | Import-diagram Graphviz: `checkOutput` has no timeout | P2 | 🔓 OPEN |
-| M18 | Debug prologue timeout touches `item.widget`, which is `None` | P2 | 🔓 OPEN |
-| M19 | Dependency overlay parses up to 250 files on the GUI during flow redraw | P2 | 🔓 OPEN |
-| M20 | kubectl transport sets no timeout on `subprocess.run` | P2 | 🔓 OPEN |
+| M1 | Download and web-cache check scheme only on the initial URL | P2 | ✅ |
+| M2 | `probe_python3_interpreter` calls `checkOutput` with no timeout on the GUI | P2 | ✅ |
+| M3 | Git plugin commands run on the GUI thread | P2 | ✅ |
+| M4 | SSH dialog waits for connect / open on the GUI under WaitCursor | P2 | ✅ |
+| M5 | SSH staging caps are disabled by zero | P2 | ✅ |
+| M6 | Remaining docs drift: ROADMAP tip and FORK R180–R182 | P2 | ✅ |
+| M7 | Jedi driver may wait up to 200 ms on the GUI for the previous thread | P2 | ✅ |
+| M8 | Jedi worker reads `GlobalData` and `QDir` | P2 | ✅ |
+| M9 | ruff format-on-save calls `subprocess.run` on the GUI | P2 | ✅ |
+| M10 | MCP `get_cfg` and `analyze_taint` read disk, not `session.sources` | P2 | ✅ |
+| M11 | Update check and download hold the GUI under WaitCursor | P2 | ✅ |
+| M12 | pylint starts via `sys.executable`; rcfile generation has no deadline | P2 | ✅ |
+| M13 | Remote debug remaps filenames in only some messages | P2 | ✅ |
+| M14 | Call-trace double-click uses names without a regex check | P2 | ✅ |
+| M15 | Dead-code analysis reads vulture on the GUI with no timeout | P2 | ✅ |
+| M16 | PlantUML: `subprocess.call` and `thread.wait()` have no timeout | P2 | ✅ |
+| M17 | Import-diagram Graphviz: `checkOutput` has no timeout | P2 | ✅ |
+| M18 | Debug prologue timeout touches `item.widget`, which is `None` | P2 | ✅ |
+| M19 | Dependency overlay parses up to 250 files on the GUI during flow redraw | P2 | ✅ |
+| M20 | kubectl transport sets no timeout on `subprocess.run` | P2 | ✅ |
 | L1 | `checkOutput` still has a `shell=True` branch | P3 | 🔓 OPEN |
 | L2 | `getCompiledfileBinary` skips `assert_allowed_pyc_path` and reads the whole file | P3 | 🔓 OPEN |
 | L3 | Import diagram parses participants on the GUI | P3 | 🔓 OPEN |

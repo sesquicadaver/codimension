@@ -4,7 +4,7 @@
 
 <!-- markdownlint-disable MD060 -->
 
-**Version:** 1.8  
+**Version:** 1.9  
 **Date:** 2026-12-25  
 **Source:** [plugins-implementation-plan.md](plugins-implementation-plan.md)
 
@@ -95,6 +95,26 @@ Requirements-to-module-to-tests matrix. Updated with every plugin change.
 | **Close&Delete breakpoints H5** | ui.editorsmanager + editor.texteditor + editor.bpmargin | `TextEditor.deleteAllBreakpoints`; `len(lines)` | tests/test_full_review_gui_h2_h7.py |
 | **Profile call menu H6** | profiling.proftable | `QAction.data()` as a Python object | tests/test_full_review_gui_h2_h7.py |
 | **Find Name opened files H7** | ui.findname | without a project reads the `text` property | tests/test_full_review_gui_h2_h7.py |
+| **Download redirect M1** | editor.qpartwrap + utils.webresourcecache + utils.httpfetch | every hop stays http/https; a public host does not follow onto a private one | tests/test_full_review_medium.py |
+| **Interpreter probe timeout M2** | ui.runparamsdlg + utils.run | `checkOutput(..., timeout=5)` | tests/test_full_review_medium.py |
+| **Git GUI ops M3** | cdmplugins.git | GUI `run_git` via `call_off_gui`; `getStatus` stays on the VCS thread | tests/test_full_review_medium.py |
+| **SSH dialog off GUI M4** | ui.sshprojectdlg | connect / open / create via `call_off_gui` | tests/test_full_review_medium.py |
+| **SSH zero caps M5** | utils.ssh_remote | `0` restores the default caps | tests/test_full_review_medium.py, tests/test_ssh_remote_project.py |
+| **Docs tip M6** | ROADMAP* + FORK* + scripts/check_docs.py | tip `master@98c15088`; R180–R182 are not deferred | tests/test_full_review_medium.py, tests/test_check_docs.py |
+| **Jedi no GUI wait M7** | autocomplete.jediworker | no `wait(200)` on the GUI | tests/test_full_review_medium.py |
+| **Jedi env snapshot M8** | autocomplete.completelists + jediworker | worker uses a GUI snapshot, not `GlobalData`/`QDir` | tests/test_full_review_medium.py |
+| **Ruff on-save M9** | cdmplugins.ruffformat | format-on-save uses `RuffFormatDriver` QProcess | tests/test_full_review_medium.py |
+| **MCP session sources M10** | mcp_backend.tools | `get_cfg` / `analyze_taint` read `session.sources` | tests/test_full_review_medium.py |
+| **Update check off GUI M11** | ui.mainwindow | `check_for_updates` and `download_and_verify` via `call_off_gui` | tests/test_full_review_medium.py |
+| **Pylint tool host M12** | cdmplugins.pylint | tool host + 15s rcfile timeout | tests/test_full_review_medium.py |
+| **Debug remap M13** | debugger.server | remap on ClearBP, SyntaxError, Exception, CallTrace, BPCondition, Signal | tests/test_full_review_medium.py |
+| **Call trace regex M14** | debugger.calltraceviewer | unmatched column does not open a file | tests/test_full_review_medium.py |
+| **Vulture timeout M15** | analysis.notused | timeout, stdout cap, off GUI | tests/test_full_review_medium.py |
+| **PlantUML timeout M16** | utils.plantumlcache | `timeout=30`, `wait(5000)` | tests/test_full_review_medium.py |
+| **Graphviz timeout M17** | diagram.plaindotparser | `checkOutput(..., timeout=30)` | tests/test_full_review_medium.py |
+| **Prologue widget M18** | utils.runmanager | timeout checks `item.widget is not None` | tests/test_full_review_medium.py |
+| **Deps overlay worker M19** | utils.dependency_overlay + editor.flowuiwidget | graph parse off the GUI; notify does not reparse | tests/test_full_review_medium.py, tests/test_dependency_overlay.py |
+| **kubectl timeout M20** | utils.k8s_execution | `subprocess.run(..., timeout=...)` | tests/test_full_review_medium.py |
 | **Language lookup GUI** | ui.language_lookup + editor.texteditor | definition/references off the GUI thread; no WaitCursor for the LSP call | tests/test_language_lookup_gui.py |
 | **Import diagram Graphviz** | diagram.importsdgm | Graphviz layout on a worker; scene build stays on the GUI thread | tests/test_import_diagram_layout_thread.py |
 | **Import diagram parse yield** | diagram.importsdgm | participant parse without `processEvents`; one file per event-loop turn | tests/test_import_diagram_no_processevents.py |

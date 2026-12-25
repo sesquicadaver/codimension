@@ -58,6 +58,7 @@ from .qt import (
     QVBoxLayout,
 )
 from .sshbrowse import SshBrowseDialog
+from .threadcall import call_off_gui
 
 ConnectFn = Callable[[SshHostProfile, str], object]
 
@@ -409,7 +410,10 @@ class SshRemoteProjectDialog(QDialog):
         def _do_connect(*, trust: bool):
             QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
             try:
-                return self.__connect_sftp(profile, password, trust_unknown_host=trust)
+                return call_off_gui(
+                    lambda: self.__connect_sftp(profile, password, trust_unknown_host=trust),
+                    timeout_ms=60000,
+                )
             finally:
                 QApplication.restoreOverrideCursor()
 
@@ -576,7 +580,10 @@ class SshRemoteProjectDialog(QDialog):
         QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
         try:
             if self.__mode == self.MODE_OPEN:
-                self.__binding = open_remote_project(session, profile, remote_path, settings_dir=self.__settings_dir)
+                self.__binding = call_off_gui(
+                    lambda: open_remote_project(session, profile, remote_path, settings_dir=self.__settings_dir),
+                    timeout_ms=300000,
+                )
             else:
                 # New remote root = parent/name
                 import posixpath
@@ -585,13 +592,16 @@ class SshRemoteProjectDialog(QDialog):
                 if not remote_root.startswith("/"):
                     remote_root = "/" + remote_root
                 body = self.__build_create_cdm3(project_name, remote_root)
-                self.__binding = create_remote_project(
-                    session,
-                    profile,
-                    remote_path,
-                    project_name,
-                    cdm3_body=body,
-                    settings_dir=self.__settings_dir,
+                self.__binding = call_off_gui(
+                    lambda: create_remote_project(
+                        session,
+                        profile,
+                        remote_path,
+                        project_name,
+                        cdm3_body=body,
+                        settings_dir=self.__settings_dir,
+                    ),
+                    timeout_ms=300000,
                 )
         except Exception as exc:
             QMessageBox.warning(self, self.windowTitle(), f"SSH remote project failed:\n{exc}")

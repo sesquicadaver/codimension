@@ -38,6 +38,7 @@ TOOL_PIP_PACKAGES: dict[str, str] = {
     "pytest": "pytest",
     "coverage": "coverage",
     "pip_audit": "pip-audit",
+    "pylint": "pylint",
 }
 
 

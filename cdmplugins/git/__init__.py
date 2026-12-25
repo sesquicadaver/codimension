@@ -33,6 +33,13 @@ from .gitstatusparser import (
 )
 
 
+def _run_git_gui(root, args):
+    """Run ``run_git`` off the GUI thread so a slow repo does not freeze the IDE."""
+    from ui.threadcall import call_off_gui
+
+    return call_off_gui(lambda: run_git(root, args), timeout_ms=35000)
+
+
 class GitPlugin(VersionControlSystemInterface):
     """Git VCS plugin."""
 
@@ -246,7 +253,7 @@ class GitPlugin(VersionControlSystemInterface):
                 "Not a Git repository.",
             )
             return False
-        stdout, stderr, code = run_git(root, args)
+        stdout, stderr, code = _run_git_gui(root, args)
         if code != 0:
             QMessageBox.warning(
                 self.ide.mainWindow,
@@ -292,7 +299,7 @@ class GitPlugin(VersionControlSystemInterface):
             QMessageBox.warning(self.ide.mainWindow, "Git", "Not a Git repository.")
             return
         rel = os.path.relpath(path, root)
-        stdout, stderr, code = run_git(root, ["diff", rel])
+        stdout, stderr, code = _run_git_gui(root, ["diff", rel])
         if code != 0:
             QMessageBox.warning(self.ide.mainWindow, "Git", stderr or "Diff failed.")
             return

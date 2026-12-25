@@ -151,6 +151,7 @@ class SubprocessKubectlTransport:
             capture_output=True,
             text=True,
             check=False,
+            timeout=max(1.0, float(self._wait_timeout_sec)),
         )
 
     def _pod_phase(self, name: str) -> str:
@@ -204,6 +205,7 @@ class SubprocessKubectlTransport:
             capture_output=True,
             text=True,
             check=False,
+            timeout=max(1.0, float(self._wait_timeout_sec)),
         )
         if create.returncode != 0:
             # Nothing durable created (or name collision) — still try delete.

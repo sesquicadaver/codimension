@@ -154,11 +154,14 @@ class PlantUMLRenderer(QThread):
         try:
             # Run plantUML
             saveToFile(srcFile, self.__source)
-            retCode = subprocess.call(
+            completed = subprocess.run(
                 ["java", "-jar", JAR_PATH, "-charset", "utf-8", "-nometadata", srcFile],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
+                timeout=30,
+                check=False,
             )
+            retCode = completed.returncode
             self.safeUnlink(srcFile)
 
             if retCode == 0:
@@ -268,7 +271,9 @@ class PlantUMLCache(QObject):
         thread = self.__threads.get(fName, None)
         if thread is not None:
             self.__disconnectThread(thread)
-            thread.wait()
+            if not thread.wait(5000):
+                logging.error("PlantUML thread for %s did not finish within 5000ms", fName)
+                return
             self.__threads.pop(fName)
 
     def __connectThread(self, thread):

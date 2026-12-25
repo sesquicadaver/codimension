@@ -4,7 +4,7 @@
 
 <!-- markdownlint-disable MD060 -->
 
-**Версія:** 1.8  
+**Версія:** 1.9  
 **Дата:** 2026-12-25  
 **Джерело:** [plugins-implementation-plan.md](plugins-implementation-plan.md)
 
@@ -95,6 +95,26 @@
 | **Close&Delete breakpoints H5** | ui.editorsmanager + editor.texteditor + editor.bpmargin | `TextEditor.deleteAllBreakpoints`; `len(lines)` | tests/test_full_review_gui_h2_h7.py |
 | **Profile call menu H6** | profiling.proftable | `QAction.data()` як Python-об’єкт | tests/test_full_review_gui_h2_h7.py |
 | **Find Name opened files H7** | ui.findname | без проєкту читає властивість `text` | tests/test_full_review_gui_h2_h7.py |
+| **Download redirect M1** | editor.qpartwrap + utils.webresourcecache + utils.httpfetch | кожен hop лишається http/https; публічний хост не йде на private | tests/test_full_review_medium.py |
+| **Interpreter probe timeout M2** | ui.runparamsdlg + utils.run | `checkOutput(..., timeout=5)` | tests/test_full_review_medium.py |
+| **Git GUI ops M3** | cdmplugins.git | GUI `run_git` через `call_off_gui`; `getStatus` лишається на VCS-потоці | tests/test_full_review_medium.py |
+| **SSH dialog off GUI M4** | ui.sshprojectdlg | connect / open / create через `call_off_gui` | tests/test_full_review_medium.py |
+| **SSH zero caps M5** | utils.ssh_remote | `0` повертає дефолтні стелі | tests/test_full_review_medium.py, tests/test_ssh_remote_project.py |
+| **Docs tip M6** | ROADMAP* + FORK* + scripts/check_docs.py | tip `master@98c15088`; R180–R182 не deferred | tests/test_full_review_medium.py, tests/test_check_docs.py |
+| **Jedi no GUI wait M7** | autocomplete.jediworker | немає `wait(200)` на GUI | tests/test_full_review_medium.py |
+| **Jedi env snapshot M8** | autocomplete.completelists + jediworker | worker бере GUI snapshot, не `GlobalData`/`QDir` | tests/test_full_review_medium.py |
+| **Ruff on-save M9** | cdmplugins.ruffformat | format-on-save через `RuffFormatDriver` QProcess | tests/test_full_review_medium.py |
+| **MCP session sources M10** | mcp_backend.tools | `get_cfg` / `analyze_taint` читають `session.sources` | tests/test_full_review_medium.py |
+| **Update check off GUI M11** | ui.mainwindow | `check_for_updates` і `download_and_verify` через `call_off_gui` | tests/test_full_review_medium.py |
+| **Pylint tool host M12** | cdmplugins.pylint | tool host + rcfile timeout 15s | tests/test_full_review_medium.py |
+| **Debug remap M13** | debugger.server | remap на ClearBP, SyntaxError, Exception, CallTrace, BPCondition, Signal | tests/test_full_review_medium.py |
+| **Call trace regex M14** | debugger.calltraceviewer | unmatched column не відкриває файл | tests/test_full_review_medium.py |
+| **Vulture timeout M15** | analysis.notused | timeout, stdout cap, off GUI | tests/test_full_review_medium.py |
+| **PlantUML timeout M16** | utils.plantumlcache | `timeout=30`, `wait(5000)` | tests/test_full_review_medium.py |
+| **Graphviz timeout M17** | diagram.plaindotparser | `checkOutput(..., timeout=30)` | tests/test_full_review_medium.py |
+| **Prologue widget M18** | utils.runmanager | timeout перевіряє `item.widget is not None` | tests/test_full_review_medium.py |
+| **Deps overlay worker M19** | utils.dependency_overlay + editor.flowuiwidget | parse графа поза GUI; notify без повторного parse | tests/test_full_review_medium.py, tests/test_dependency_overlay.py |
+| **kubectl timeout M20** | utils.k8s_execution | `subprocess.run(..., timeout=...)` | tests/test_full_review_medium.py |
 | **Language lookup GUI** | ui.language_lookup + editor.texteditor | definition/references поза GUI; без WaitCursor на час LSP | tests/test_language_lookup_gui.py |
 | **Import diagram Graphviz** | diagram.importsdgm | layout Graphviz у worker; сцена лишається на GUI | tests/test_import_diagram_layout_thread.py |
 | **Import diagram parse yield** | diagram.importsdgm | розбір учасників без `processEvents`; один файл на оберт циклу подій | tests/test_import_diagram_no_processevents.py |

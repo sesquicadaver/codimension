@@ -121,12 +121,13 @@ class CallTraceBrowser(QTreeWidget):
         """Double click on the item"""
         if item is not None and column > 0:
             columnStr = item.text(column)
-            if self.__entryRe.exactMatch(columnStr.strip()):
-                filename, lineno, _ = self.__entryRe.capturedTexts()[1:]
-                try:
-                    lineno = int(lineno)
-                except ValueError:
-                    return
+            if not self.__entryRe.exactMatch(columnStr.strip()):
+                return
+            filename, lineno, _ = self.__entryRe.capturedTexts()[1:]
+            try:
+                lineno = int(lineno)
+            except ValueError:
+                return
 
             if self.projectLoaded:
                 filename = GlobalData().project.getAbsolutePath(filename)

@@ -23,9 +23,9 @@
 import logging
 import os
 import os.path
+import subprocess
 import sys
 import tempfile
-from subprocess import PIPE, Popen
 
 from search.searchsupport import ItemToSearchIn, getSearchItemIndex
 from search.vultureprovider import VultureSearchProvider
@@ -33,6 +33,9 @@ from ui.qt import QApplication, QCursor, QDialog, QDialogButtonBox, QLabel, Qt, 
 from utils.config import DEFAULT_ENCODING
 from utils.globals import GlobalData
 from utils.venvutils import getProjectVenvDir
+
+VULTURE_TIMEOUT_SEC = 60
+VULTURE_STDOUT_CAP = 2 * 1024 * 1024
 
 
 class NotUsedAnalysisProgress(QDialog):
@@ -229,19 +232,32 @@ class NotUsedAnalysisProgress(QDialog):
             if exclude_patterns:
                 cmd.extend(["--exclude", exclude_patterns])
         cmd.append(self.__path)
-        process = Popen(cmd, stdin=PIPE, stdout=PIPE, stderr=errStream)
-        process.stdin.close()
-        processStdout = process.stdout.read()
-        process.stdout.close()
+        process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errStream)
+        try:
+            processStdout, _unused_err = process.communicate(timeout=VULTURE_TIMEOUT_SEC)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            processStdout, _unused_err = process.communicate()
+            errStream.seek(0)
+            errStream.read()
+            errStream.close()
+            try:
+                os.unlink(errTmp[1])
+            except OSError:
+                pass
+            return "", "vulture timed out after %s seconds" % VULTURE_TIMEOUT_SEC
         errStream.seek(0)
         err = errStream.read()
         errStream.close()
-        process.wait()
         try:
             os.unlink(errTmp[1])
         except OSError:
             pass
-        return processStdout.decode(DEFAULT_ENCODING), err.strip()
+        raw = processStdout or b""
+        if len(raw) > VULTURE_STDOUT_CAP:
+            raw = raw[:VULTURE_STDOUT_CAP]
+            err = (err + "\nvulture stdout exceeded the byte cap").strip()
+        return raw.decode(DEFAULT_ENCODING, errors="replace"), err.strip()
 
     def __process(self):
         """Analysis process"""
@@ -255,7 +271,9 @@ class NotUsedAnalysisProgress(QDialog):
         # Also, there could be a mix of messages for a project. Some files
         # could have syntax errors - there will be messages on stderr. The
         # other files are fine so there will be messages on stdout
-        stdout, stderr = self.__run()
+        from ui.threadcall import call_off_gui
+
+        stdout, stderr = call_off_gui(self.__run, timeout_ms=(VULTURE_TIMEOUT_SEC + 5) * 1000)
         self.candidates = []
         for line in stdout.splitlines():
             line = line.strip()

@@ -171,10 +171,45 @@ def empty_deps_heat_badge() -> DepsHeatBadgeInfo:
     )
 
 
-def build_graph_for_project(project, *, focus_path: Optional[str] = None) -> tuple[DependencyGraph, Optional[str]]:
-    """Build a DependencyGraph from project files (capped) and resolve focus module."""
+def snapshot_overlay_inputs(project, *, focus_path: Optional[str] = None) -> dict:
+    """Copy project file paths and root on the GUI thread for a worker rebuild."""
     loaded = project is not None and getattr(project, "isLoaded", lambda: False)()
-    if not loaded:
+    project_id = None
+    files_sig = 0
+    project_root: Optional[str] = None
+    files: list[str] = []
+    if loaded:
+        project_id = getattr(project, "getProjectUUID", lambda: None)() or id(project)
+        try:
+            files_list = getattr(project, "filesList", None) or []
+            files = [p for p in files_list if isinstance(p, str) and p.endswith(".py")]
+            files_sig = len(files_list)
+        except Exception:
+            _LOG.debug("dependency overlay: filesList unavailable", exc_info=True)
+            files = []
+            files_sig = 0
+        if hasattr(project, "getProjectDir"):
+            raw_root = project.getProjectDir()
+            if raw_root:
+                project_root = str(raw_root)
+        if focus_path and os.path.isfile(focus_path) and focus_path not in files:
+            files.insert(0, focus_path)
+        files = files[:_MAX_PROJECT_FILES]
+    return {
+        "loaded": bool(loaded),
+        "project_id": project_id,
+        "files_sig": files_sig,
+        "root": project_root,
+        "files": files,
+        "focus_path": focus_path,
+        "cache_key": (project_id, files_sig),
+    }
+
+
+def build_graph_from_snapshot(snapshot: dict) -> tuple[DependencyGraph, Optional[str]]:
+    """Parse a GUI-captured snapshot into a DependencyGraph (safe off the GUI thread)."""
+    focus_path = snapshot.get("focus_path")
+    if not snapshot.get("loaded"):
         if focus_path and os.path.isfile(focus_path):
             try:
                 with open(focus_path, encoding="utf-8", errors="replace") as handle:
@@ -185,26 +220,18 @@ def build_graph_for_project(project, *, focus_path: Optional[str] = None) -> tup
             graph = build_dependency_graph_from_sources([(focus_path, source)], root=focus_root)
             return graph, module_name_for_path(focus_path, focus_root)
         return DependencyGraph(), None
-
-    project_root: Optional[str] = None
-    if hasattr(project, "getProjectDir"):
-        raw_root = project.getProjectDir()
-        if raw_root:
-            project_root = str(raw_root)
-    files: list[str] = []
-    try:
-        files_list = getattr(project, "filesList", None) or []
-        files = [p for p in files_list if isinstance(p, str) and p.endswith(".py")]
-    except Exception:
-        _LOG.debug("dependency overlay: filesList unavailable", exc_info=True)
-    if focus_path and os.path.isfile(focus_path) and focus_path not in files:
-        files.insert(0, focus_path)
-    files = files[:_MAX_PROJECT_FILES]
+    files = list(snapshot.get("files") or [])
+    project_root = snapshot.get("root")
     if not files:
         return DependencyGraph(), None
     graph = build_dependency_graph(files, root=project_root)
     focus_mod = module_name_for_path(focus_path, project_root) if focus_path else None
     return graph, focus_mod
+
+
+def build_graph_for_project(project, *, focus_path: Optional[str] = None) -> tuple[DependencyGraph, Optional[str]]:
+    """Build a DependencyGraph from project files (capped) and resolve focus module."""
+    return build_graph_from_snapshot(snapshot_overlay_inputs(project, focus_path=focus_path))
 
 
 class DependencyOverlayLayer:
@@ -228,11 +255,41 @@ class DependencyOverlayLayer:
             self._strong_sinks.append(callback)
 
     def on_update(self, context: OverlayContext) -> None:
-        """Refresh heats using the notified file path as focus when present."""
-        self.refresh(focus_path=context.path)
+        """Refresh heats from the cached graph; do not parse the project on notify."""
+        if self._cached_graph is None:
+            badge = empty_deps_heat_badge()
+            self.last_badge = badge
+            self.last_heats = badge.heats
+            self._notify(badge)
+            return
+        self.refresh(focus_path=context.path, parse=False)
 
-    def refresh(self, project=None, *, focus_path: Optional[str] = None) -> DepsHeatBadgeInfo:
-        """Recompute edge heats and notify sinks."""
+    def cache_key_for(self, project, *, focus_path: Optional[str] = None) -> tuple:
+        """Return the current project cache key without parsing files."""
+        del focus_path
+        key = snapshot_overlay_inputs(project)["cache_key"]
+        return tuple(key)
+
+    def has_cached_graph(self, cache_key: tuple) -> bool:
+        """True when ``cache_key`` already has a parsed graph."""
+        return cache_key == self._cache_key and self._cached_graph is not None
+
+    def install_graph(self, cache_key: tuple, graph: DependencyGraph) -> None:
+        """Store a graph built off the GUI thread."""
+        self._cache_key = cache_key
+        self._cached_graph = graph
+
+    def refresh(
+        self,
+        project=None,
+        *,
+        focus_path: Optional[str] = None,
+        parse: bool = True,
+    ) -> DepsHeatBadgeInfo:
+        """Recompute edge heats and notify sinks.
+
+        ``parse=False`` reuses the cached graph and never reads project files.
+        """
         if project is None:
             try:
                 from utils.globals import GlobalData
@@ -242,7 +299,7 @@ class DependencyOverlayLayer:
                 _LOG.debug("dependency overlay: GlobalData unavailable", exc_info=True)
                 project = None
         try:
-            graph, focus_mod = self._graph_for(project, focus_path=focus_path)
+            graph, focus_mod = self._graph_for(project, focus_path=focus_path, parse=parse)
             badge = summarize_deps_heat(graph, focus_module=focus_mod)
         except Exception:
             _LOG.debug("dependency overlay: refresh failed", exc_info=True)
@@ -252,26 +309,26 @@ class DependencyOverlayLayer:
         self._notify(badge)
         return badge
 
-    def _graph_for(self, project, *, focus_path: Optional[str]) -> tuple[DependencyGraph, Optional[str]]:
+    def _graph_for(
+        self,
+        project,
+        *,
+        focus_path: Optional[str],
+        parse: bool = True,
+    ) -> tuple[DependencyGraph, Optional[str]]:
         """Return a (possibly cached) graph for the project / focus file."""
-        project_id = None
-        files_sig = 0
-        if project is not None and getattr(project, "isLoaded", lambda: False)():
-            project_id = getattr(project, "getProjectUUID", lambda: None)() or id(project)
-            try:
-                files_sig = len(getattr(project, "filesList", []) or [])
-            except Exception:
-                files_sig = 0
-        key = (project_id, files_sig, focus_path)
+        snapshot = snapshot_overlay_inputs(project, focus_path=focus_path)
+        key = snapshot["cache_key"]
         if key == self._cache_key and self._cached_graph is not None:
             focus_mod = None
-            if focus_path and project is not None and getattr(project, "isLoaded", lambda: False)():
-                root = project.getProjectDir()
-                focus_mod = module_name_for_path(focus_path, root)
+            if focus_path and snapshot.get("loaded"):
+                focus_mod = module_name_for_path(focus_path, snapshot.get("root"))
             elif focus_path:
                 focus_mod = module_name_for_path(focus_path, os.path.dirname(os.path.abspath(focus_path)))
             return self._cached_graph, focus_mod
-        graph, focus_mod = build_graph_for_project(project, focus_path=focus_path)
+        if not parse:
+            return DependencyGraph(), None
+        graph, focus_mod = build_graph_from_snapshot(snapshot)
         self._cache_key = key
         self._cached_graph = graph
         return graph, focus_mod
@@ -306,9 +363,26 @@ class _SafeModeDependencyOverlay:
     def on_update(self, context: OverlayContext) -> None:
         del context
 
-    def refresh(self, project=None, *, focus_path: Optional[str] = None) -> DepsHeatBadgeInfo:
-        del project, focus_path
+    def refresh(
+        self,
+        project=None,
+        *,
+        focus_path: Optional[str] = None,
+        parse: bool = True,
+    ) -> DepsHeatBadgeInfo:
+        del project, focus_path, parse
         return empty_deps_heat_badge()
+
+    def cache_key_for(self, project, *, focus_path: Optional[str] = None) -> tuple:
+        del project, focus_path
+        return (None, 0)
+
+    def has_cached_graph(self, cache_key: tuple) -> bool:
+        del cache_key
+        return True
+
+    def install_graph(self, cache_key: tuple, graph: DependencyGraph) -> None:
+        del cache_key, graph
 
 
 _SAFE_MODE_DEPS_OVERLAY = _SafeModeDependencyOverlay()
@@ -336,6 +410,8 @@ __all__ = [
     "DependencyOverlayLayer",
     "EdgeHeat",
     "build_graph_for_project",
+    "build_graph_from_snapshot",
+    "snapshot_overlay_inputs",
     "compute_edge_heats",
     "edge_raw_heat",
     "empty_deps_heat_badge",

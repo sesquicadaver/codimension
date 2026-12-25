@@ -17,7 +17,6 @@ Supports format-on-save via config.
 
 import logging
 import os.path
-import subprocess
 
 from packaging.version import Version
 from plugins.categories.wizardiface import WizardInterface
@@ -35,7 +34,6 @@ from ui.qt import (
 from utils.fileutils import isPythonMime
 from utils.globals import GlobalData
 from utils.pixmapcache import getIcon
-from utils.venvbootstrap import buildAnalysisEnvironment
 
 from cdmplugins.editor_toolbar import plain_text_editor_with_toolbar, toolbar_action
 
@@ -56,6 +54,9 @@ class RuffFormatPlugin(WizardInterface):
         self.__mainRunAction = None
         self.__formatOnSave = False
         self.__afterSaveCallback = None
+        self.__formatOnSaveFile = None
+        self.__formatOnSaveWidget = None
+        self.__formatOnSaveRun = False
 
     @staticmethod
     def isIDEVersionCompatible(ideVersion):
@@ -185,21 +186,17 @@ class RuffFormatPlugin(WizardInterface):
             return
         if not os.path.isabs(fileName):
             return
-        try:
-            analysis_env = buildAnalysisEnvironment(self.ide.project, for_tools=True)
-            pythonPath = analysis_env.python_path
-            result = subprocess.run(
-                [pythonPath, "-m", "ruff", "format", fileName],
-                capture_output=True,
-                timeout=10,
-                cwd=os.path.dirname(fileName),
-            )
-            if result.returncode == 0:
-                widget.reload()
-            elif result.stderr:
-                logging.warning("ruff format on save: %s", result.stderr.decode("utf-8", errors="replace")[:200])
-        except (subprocess.TimeoutExpired, OSError) as exc:
-            logging.warning("ruff format on save failed: %s", exc)
+        if self.__formatDriver.isInProcess():
+            logging.warning("ruff format on save skipped: another format run is in progress")
+            return
+        enc = widget.getEncoding() if hasattr(widget, "getEncoding") else "utf-8"
+        errMsg = self.__formatDriver.start(fileName, enc)
+        if errMsg is None:
+            self.__formatOnSaveRun = True
+            self.__formatOnSaveFile = fileName
+            self.__formatOnSaveWidget = widget
+        else:
+            logging.warning("ruff format on save failed: %s", errMsg)
 
     def __canRun(self, editorWidget):
         """Tells if format can be run for the given editor widget."""
@@ -234,18 +231,28 @@ class RuffFormatPlugin(WizardInterface):
 
     def __formatFinished(self, results):
         """Format has finished. Reload file and show status."""
-        self.__switchToIdle()
+        on_save = self.__formatOnSaveRun
+        save_widget = self.__formatOnSaveWidget
+        self.__formatOnSaveRun = False
+        self.__formatOnSaveFile = None
+        self.__formatOnSaveWidget = None
+        if not on_save:
+            self.__switchToIdle()
 
         if "ProcessError" in results:
-            logging.error(results["ProcessError"])
-            self.ide.showStatusBarMessage(results["ProcessError"][:200], 8000)
+            if on_save:
+                logging.warning("ruff format on save: %s", results["ProcessError"][:200])
+            else:
+                logging.error(results["ProcessError"])
+                self.ide.showStatusBarMessage(results["ProcessError"][:200], 8000)
             return
 
         # Reload the file to show formatted content
         try:
-            editorWidget = self.ide.currentEditorWidget
+            editorWidget = save_widget if on_save and save_widget is not None else self.ide.currentEditorWidget
             if (
-                editorWidget.getType() == MainWindowTabWidgetBase.PlainTextEditor
+                editorWidget is not None
+                and editorWidget.getType() == MainWindowTabWidgetBase.PlainTextEditor
                 and editorWidget.getFileName() == results["FileName"]
             ):
                 editorWidget.reload()

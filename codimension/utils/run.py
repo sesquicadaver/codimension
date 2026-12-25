@@ -719,7 +719,7 @@ def getNoArgsEnvironment(params):
     return params["specificEnv"].copy()
 
 
-def checkOutput(cmdLine, useShell=False):
+def checkOutput(cmdLine, useShell=False, timeout=None):
     """Wrapper around Subprocess.check_output which respects encoding"""
     if useShell:
         if not isinstance(cmdLine, str):
@@ -727,7 +727,7 @@ def checkOutput(cmdLine, useShell=False):
     else:
         if not isinstance(cmdLine, list):
             raise Exception("Running without shell requires the command line as a list")
-    return check_output(cmdLine, stderr=STDOUT, shell=useShell).decode(DEFAULT_ENCODING)  # nosec B602
+    return check_output(cmdLine, stderr=STDOUT, shell=useShell, timeout=timeout).decode(DEFAULT_ENCODING)  # nosec B602
 
 
 if __name__ == "__main__":

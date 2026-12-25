@@ -62,7 +62,7 @@ def probe_python3_interpreter(path: str):
     if not os.path.isfile(path):
         return "Error checking the provided interpreter"
     try:
-        output = checkOutput([path, "-c", INTERPRETER_PROBE_CODE], useShell=False)
+        output = checkOutput([path, "-c", INTERPRETER_PROBE_CODE], useShell=False, timeout=5)
         output = output.strip()
         if output != "3":
             return "Only python series 3 is supported (provided: series " + output + ")"

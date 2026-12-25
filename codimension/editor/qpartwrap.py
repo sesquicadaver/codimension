@@ -23,7 +23,6 @@ import logging
 import os.path
 import re
 import urllib.parse
-import urllib.request
 
 from editor.qutepart_compat import int_coords
 from qutepart import Qutepart, iterateBlocksFrom
@@ -85,7 +84,11 @@ def download_url_bytes(
     if scheme not in _ALLOWED_DOWNLOAD_SCHEMES or not parsed.netloc:
         raise DownloadError("Only http and https URLs can be downloaded")
     try:
-        response = urllib.request.urlopen(url, timeout=timeout)  # nosec B310
+        from utils.httpfetch import HttpFetchError, urlopen_http
+
+        response = urlopen_http(url, timeout=timeout)
+    except HttpFetchError as exc:
+        raise DownloadError(str(exc)) from exc
     except Exception as exc:
         raise DownloadError(str(exc) or exc.__class__.__name__) from exc
     try:

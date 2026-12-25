@@ -18,26 +18,26 @@ ID цього розділу — знахідки `docs/full-code-review.md`. В
 | H5 | Close&Delete текстової вкладки обривається на `deleteAllBreakpoints` | P1 | ✅ |
 | H6 | Меню callers/callees профілю кличе `QAction.data().toString()` | P1 | ✅ |
 | H7 | Find Name без проєкту викликає `.text()` замість властивості | P1 | ✅ |
-| M1 | Download і web-cache перевіряють схему лише початкового URL | P2 | 🔓 OPEN |
-| M2 | `probe_python3_interpreter` кличе `checkOutput` без timeout на GUI | P2 | 🔓 OPEN |
-| M3 | Git-команди плагіна виконуються на GUI-потоці | P2 | 🔓 OPEN |
-| M4 | SSH-діалог чекає connect / open на GUI під WaitCursor | P2 | 🔓 OPEN |
-| M5 | Ліміти SSH-стейджингу вимикаються нулем | P2 | 🔓 OPEN |
-| M6 | Залишок документаційного дрейфу: tip ROADMAP і FORK R180–R182 | P2 | 🔓 OPEN |
-| M7 | Jedi driver може чекати попередній потік до 200 ms на GUI | P2 | 🔓 OPEN |
-| M8 | Jedi worker читає `GlobalData` і `QDir` | P2 | 🔓 OPEN |
-| M9 | ruff format on-save кличе `subprocess.run` на GUI | P2 | 🔓 OPEN |
-| M10 | MCP `get_cfg` і `analyze_taint` читають диск, а не `session.sources` | P2 | 🔓 OPEN |
-| M11 | Перевірка й завантаження оновлення тримають GUI під WaitCursor | P2 | 🔓 OPEN |
-| M12 | pylint стартує через `sys.executable`; генерація rcfile без дедлайну | P2 | 🔓 OPEN |
-| M13 | Віддалений debug мапить імена файлів не в усіх повідомленнях | P2 | 🔓 OPEN |
-| M14 | Подвійний клік у call trace використовує імена без перевірки regex | P2 | 🔓 OPEN |
-| M15 | Dead-code analysis читає vulture на GUI без timeout | P2 | 🔓 OPEN |
-| M16 | PlantUML: `subprocess.call` і `thread.wait()` без timeout | P2 | 🔓 OPEN |
-| M17 | Graphviz для діаграми імпортів: `checkOutput` без timeout | P2 | 🔓 OPEN |
-| M18 | Таймаут прологу debug звертається до `item.widget`, який є `None` | P2 | 🔓 OPEN |
-| M19 | Overlay залежностей парсить до 250 файлів на GUI під час redraw flow | P2 | 🔓 OPEN |
-| M20 | kubectl transport не ставить timeout на `subprocess.run` | P2 | 🔓 OPEN |
+| M1 | Download і web-cache перевіряють схему лише початкового URL | P2 | ✅ |
+| M2 | `probe_python3_interpreter` кличе `checkOutput` без timeout на GUI | P2 | ✅ |
+| M3 | Git-команди плагіна виконуються на GUI-потоці | P2 | ✅ |
+| M4 | SSH-діалог чекає connect / open на GUI під WaitCursor | P2 | ✅ |
+| M5 | Ліміти SSH-стейджингу вимикаються нулем | P2 | ✅ |
+| M6 | Залишок документаційного дрейфу: tip ROADMAP і FORK R180–R182 | P2 | ✅ |
+| M7 | Jedi driver може чекати попередній потік до 200 ms на GUI | P2 | ✅ |
+| M8 | Jedi worker читає `GlobalData` і `QDir` | P2 | ✅ |
+| M9 | ruff format on-save кличе `subprocess.run` на GUI | P2 | ✅ |
+| M10 | MCP `get_cfg` і `analyze_taint` читають диск, а не `session.sources` | P2 | ✅ |
+| M11 | Перевірка й завантаження оновлення тримають GUI під WaitCursor | P2 | ✅ |
+| M12 | pylint стартує через `sys.executable`; генерація rcfile без дедлайну | P2 | ✅ |
+| M13 | Віддалений debug мапить імена файлів не в усіх повідомленнях | P2 | ✅ |
+| M14 | Подвійний клік у call trace використовує імена без перевірки regex | P2 | ✅ |
+| M15 | Dead-code analysis читає vulture на GUI без timeout | P2 | ✅ |
+| M16 | PlantUML: `subprocess.call` і `thread.wait()` без timeout | P2 | ✅ |
+| M17 | Graphviz для діаграми імпортів: `checkOutput` без timeout | P2 | ✅ |
+| M18 | Таймаут прологу debug звертається до `item.widget`, який є `None` | P2 | ✅ |
+| M19 | Overlay залежностей парсить до 250 файлів на GUI під час redraw flow | P2 | ✅ |
+| M20 | kubectl transport не ставить timeout на `subprocess.run` | P2 | ✅ |
 | L1 | `checkOutput` лишає гілку `shell=True` | P3 | 🔓 OPEN |
 | L2 | `getCompiledfileBinary` не кличе `assert_allowed_pyc_path` і читає весь файл | P3 | 🔓 OPEN |
 | L3 | Імпортна діаграма парсить учасників на GUI | P3 | 🔓 OPEN |

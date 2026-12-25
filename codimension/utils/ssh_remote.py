@@ -75,7 +75,7 @@ KNOWN_HOSTS_FILENAME = "ssh_known_hosts"
 KEYRING_SERVICE = "codimension-ssh"
 TOKEN_FILE_MODE = 0o600
 
-# R185: fail-closed defaults (explicit ``0`` / env ``0`` still means unlimited).
+# R185: fail-closed defaults. ``0`` / env ``0`` is treated as the default cap.
 MAX_REMOTE_FILES = 50_000
 MAX_REMOTE_BYTES = 512 * 1024 * 1024  # 512 MiB
 ENV_MAX_FILES = "CDM_SSH_MAX_FILES"
@@ -912,7 +912,7 @@ def resolve_download_limits(
     max_files: Optional[int] = None,
     max_bytes: Optional[int] = None,
 ) -> tuple[int, int]:
-    """Return ``(max_files, max_bytes)``; ``0`` means unlimited.
+    """Return ``(max_files, max_bytes)``; ``0`` is treated as the default cap.
 
     Explicit kwargs win; otherwise read ``CDM_SSH_MAX_FILES`` /
     ``CDM_SSH_MAX_BYTES``; otherwise module defaults (R185 nonzero caps).
@@ -922,12 +922,16 @@ def resolve_download_limits(
     if max_files is None:
         raw = os.environ.get(ENV_MAX_FILES, "").strip()
         if raw:
-            files = max(0, int(raw))
+            files = int(raw)
     if max_bytes is None:
         raw = os.environ.get(ENV_MAX_BYTES, "").strip()
         if raw:
-            size = max(0, int(raw))
-    return max(0, files), max(0, size)
+            size = int(raw)
+    if files <= 0:
+        files = MAX_REMOTE_FILES
+    if size <= 0:
+        size = MAX_REMOTE_BYTES
+    return files, size
 
 
 def make_download_staging_dir(local_root: str, *, must_be_under: str) -> str:
@@ -996,8 +1000,8 @@ def download_remote_tree(
 
     R185: uses ``lstat`` (rejects symlinks), streams file bodies, and enforces
     nonzero default caps (``MAX_REMOTE_FILES`` / ``MAX_REMOTE_BYTES``). Pass
-    ``0`` for a limit, or set ``CDM_SSH_MAX_FILES`` / ``CDM_SSH_MAX_BYTES``, to
-    override (``0`` = unlimited).
+    a positive limit, or set ``CDM_SSH_MAX_FILES`` / ``CDM_SSH_MAX_BYTES``.
+    ``0`` is treated as the default cap, not unlimited.
     """
     limit_files, limit_bytes = resolve_download_limits(max_files=max_files, max_bytes=max_bytes)
     remote_root = _norm_remote(remote_root)
