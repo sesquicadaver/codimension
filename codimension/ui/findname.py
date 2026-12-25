@@ -207,7 +207,7 @@ class FindNameModel(QAbstractItemModel):
             fname = record[1]
             widget = record[2]
             if isPythonFile(fname):
-                content = widget.getEditor().text()
+                content = widget.getEditor().text
                 info = getBriefModuleInfoFromMemory(content)
                 self.__populateInfo(info, fname)
 

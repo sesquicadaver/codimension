@@ -52,7 +52,7 @@ def test_api_request_overflow_does_not_parse_truncated_json(monkeypatch) -> None
     def _urlopen(_req, timeout=30):
         return _Stream(oversized)
 
-    monkeypatch.setattr("cdmplugins.git.githubapi.urllib.request.urlopen", _urlopen)
+    monkeypatch.setattr("cdmplugins.git.githubapi.github_api_urlopen", _urlopen)
     data, err = _api_request("GET", "/repos/owner/repo", "token")
     assert data is None
     assert err is not None
@@ -72,7 +72,7 @@ def test_api_request_http_error_overflow(monkeypatch) -> None:
             fp=_Stream(oversized),
         )
 
-    monkeypatch.setattr("cdmplugins.git.githubapi.urllib.request.urlopen", _urlopen)
+    monkeypatch.setattr("cdmplugins.git.githubapi.github_api_urlopen", _urlopen)
     data, err = _api_request("GET", "/repos/owner/repo", "token")
     assert data is None
     assert err is not None
@@ -85,7 +85,7 @@ def test_api_request_small_json_still_parses(monkeypatch) -> None:
     def _urlopen(_req, timeout=30):
         return _Stream(b'{"html_url": "https://example.test/pr/1"}')
 
-    monkeypatch.setattr("cdmplugins.git.githubapi.urllib.request.urlopen", _urlopen)
+    monkeypatch.setattr("cdmplugins.git.githubapi.github_api_urlopen", _urlopen)
     data, err = _api_request("GET", "/repos/owner/repo", "token")
     assert err is None
     assert data == {"html_url": "https://example.test/pr/1"}

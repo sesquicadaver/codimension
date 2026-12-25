@@ -294,7 +294,7 @@ class PixmapTabWidget(QWidget, MainWindowTabWidgetBase):
         pluginMenus = self.__editorsManager.getPluginMenus()
         if pluginMenus:
             contextMenu = QMenu()
-            for pluginPath, pluginMenu in pluginMenus.iteritems():
+            for pluginPath, pluginMenu in pluginMenus.items():
                 del pluginPath  # unused variable
                 contextMenu.addMenu(pluginMenu)
             contextMenu.exec_(QCursor.pos())

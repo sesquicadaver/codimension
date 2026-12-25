@@ -2,8 +2,59 @@
 
 > **Мова / Language:** Українська | [English](TODO_FIXME.en.md)
 
-**Дата перевірки:** 2026-12-20 (лінійні виправлення за оглядом @ `master@7a956464`)  
+**Дата перевірки:** 2026-12-25 (повне рев’ю @ `master@98c15088`)  
 **Проєкт:** форк [SergeySatskiy/codimension](https://github.com/SergeySatskiy/codimension). Активний: https://github.com/sesquicadaver/codimension
+
+## Повне рев’ю 2026-12-24 (огляд @ 98c15088)
+
+ID цього розділу — знахідки `docs/full-code-review.md`. Вони не збігаються з ID лінійних виправлень нижче.
+
+| ID | Проблема | Пріоритет | Статус |
+|----|----------|-----------|--------|
+| H1 | GitHub REST слідує редіректам і може передати PAT на інший хост | P1 | ✅ |
+| H2 | Контекстне меню вкладки зображення кличе `dict.iteritems()` | P1 | ✅ |
+| H3 | Порожній вибір в outline падає на `None.itemType` | P1 | ✅ |
+| H4 | Увімкнення та редагування watchpoint кличе відсутній `dataAboutToBeChanged` | P1 | ✅ |
+| H5 | Close&Delete текстової вкладки обривається на `deleteAllBreakpoints` | P1 | ✅ |
+| H6 | Меню callers/callees профілю кличе `QAction.data().toString()` | P1 | ✅ |
+| H7 | Find Name без проєкту викликає `.text()` замість властивості | P1 | ✅ |
+| M1 | Download і web-cache перевіряють схему лише початкового URL | P2 | 🔓 OPEN |
+| M2 | `probe_python3_interpreter` кличе `checkOutput` без timeout на GUI | P2 | 🔓 OPEN |
+| M3 | Git-команди плагіна виконуються на GUI-потоці | P2 | 🔓 OPEN |
+| M4 | SSH-діалог чекає connect / open на GUI під WaitCursor | P2 | 🔓 OPEN |
+| M5 | Ліміти SSH-стейджингу вимикаються нулем | P2 | 🔓 OPEN |
+| M6 | Залишок документаційного дрейфу: tip ROADMAP і FORK R180–R182 | P2 | 🔓 OPEN |
+| M7 | Jedi driver може чекати попередній потік до 200 ms на GUI | P2 | 🔓 OPEN |
+| M8 | Jedi worker читає `GlobalData` і `QDir` | P2 | 🔓 OPEN |
+| M9 | ruff format on-save кличе `subprocess.run` на GUI | P2 | 🔓 OPEN |
+| M10 | MCP `get_cfg` і `analyze_taint` читають диск, а не `session.sources` | P2 | 🔓 OPEN |
+| M11 | Перевірка й завантаження оновлення тримають GUI під WaitCursor | P2 | 🔓 OPEN |
+| M12 | pylint стартує через `sys.executable`; генерація rcfile без дедлайну | P2 | 🔓 OPEN |
+| M13 | Віддалений debug мапить імена файлів не в усіх повідомленнях | P2 | 🔓 OPEN |
+| M14 | Подвійний клік у call trace використовує імена без перевірки regex | P2 | 🔓 OPEN |
+| M15 | Dead-code analysis читає vulture на GUI без timeout | P2 | 🔓 OPEN |
+| M16 | PlantUML: `subprocess.call` і `thread.wait()` без timeout | P2 | 🔓 OPEN |
+| M17 | Graphviz для діаграми імпортів: `checkOutput` без timeout | P2 | 🔓 OPEN |
+| M18 | Таймаут прологу debug звертається до `item.widget`, який є `None` | P2 | 🔓 OPEN |
+| M19 | Overlay залежностей парсить до 250 файлів на GUI під час redraw flow | P2 | 🔓 OPEN |
+| M20 | kubectl transport не ставить timeout на `subprocess.run` | P2 | 🔓 OPEN |
+| L1 | `checkOutput` лишає гілку `shell=True` | P3 | 🔓 OPEN |
+| L2 | `getCompiledfileBinary` не кличе `assert_allowed_pyc_path` і читає весь файл | P3 | 🔓 OPEN |
+| L3 | Імпортна діаграма парсить учасників на GUI | P3 | 🔓 OPEN |
+| L4 | Залишкові `print` у продукті | P3 | 🔓 OPEN |
+| L5 | `ClassMethodScope` в outline browser ітерує залишковий `item` | P3 | 🔓 OPEN |
+| L6 | `CellElement.drawBadges` рекурсивно кличе себе | P3 | 🔓 OPEN |
+| L7 | Дамп змінних debugger включає `QUrl.password` | P3 | 🔓 OPEN |
+| L8 | Фільтр змінних компілює рядок як regex | P3 | 🔓 OPEN |
+| L9 | `scripts/check.sh` вужчий за CI | P3 | 🔓 OPEN |
+| L10 | `scripts/check_constraints.py` при помилці пише «docs check failed» | P3 | 🔓 OPEN |
+| L11 | Tooltip прихованого тексту flow без `html.escape` | P3 | 🔓 OPEN |
+| L12 | `DgmModule.toGraphviz` не екранує лапки | P3 | 🔓 OPEN |
+| L13 | `validateCMLComments` не обходить `except*` і гілки `match` | P3 | 🔓 OPEN |
+| L14 | `git_analytics.build_git_analytics` без timeout і без продуктового виклику | P3 | 🔓 OPEN |
+| L15 | `createVenvInPlace` / `runPipInstall` без timeout | P3 | 🔓 OPEN |
+| L16 | Інтерфейсні `NotImplementedError` | P3 | контракт підкласів, не заглушка |
+| L17 | `scan_project` у TODO-панелі без стелі файлів/часу і ковтає винятки | P3 | 🔓 OPEN |
 
 ## Лінійні виправлення 2026-12-20 (огляд @ 7a956464)
 

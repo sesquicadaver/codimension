@@ -4,8 +4,8 @@
 
 <!-- markdownlint-disable MD060 -->
 
-**Version:** 1.7  
-**Date:** 2026-12-20  
+**Version:** 1.8  
+**Date:** 2026-12-25  
 **Source:** [plugins-implementation-plan.md](plugins-implementation-plan.md)
 
 Requirements-to-module-to-tests matrix. Updated with every plugin change.
@@ -88,6 +88,13 @@ Requirements-to-module-to-tests matrix. Updated with every plugin change.
 | **K8s profile outfile L3** | utils.k8s_execution | unique name under job `cwd`; argv and job stub match | tests/test_k8s_profile_outfile_l3.py |
 | **Disasm same-name L4** | analysis.disasm | walk keyed by `id(code)`; `dis.dis(..., depth=0)`; equal short names stay visible | tests/test_disasm_same_name_l4.py, tests/test_disasm_pyc_m13.py |
 | **Qt image formats L5** | utils.fileutils | `supportedImageFormats` only on the first image query | tests/test_fileutils_image_formats_l5.py |
+| **GitHub PAT redirect H1** | cdmplugins.git.githubapi | redirects stay on `api.github.com`; PAT is not sent to another host | tests/test_github_api_redirect_h1.py, tests/test_github_api_cap_m5.py |
+| **Pixmap plugin menu H2** | ui.pixmapwidget | `pluginMenus.items()` instead of `iteritems` | tests/test_full_review_gui_h2_h7.py |
+| **Outline empty selection H3** | ui.outline | empty selection does not read `None.itemType` | tests/test_full_review_gui_h2_h7.py |
+| **Watchpoint model H4** | debugger.watchpointmodel | edit/enable emit `sigDataAboutToBeChanged` | tests/test_full_review_gui_h2_h7.py, tests/test_watchpoints.py |
+| **Close&Delete breakpoints H5** | ui.editorsmanager + editor.texteditor + editor.bpmargin | `TextEditor.deleteAllBreakpoints`; `len(lines)` | tests/test_full_review_gui_h2_h7.py |
+| **Profile call menu H6** | profiling.proftable | `QAction.data()` as a Python object | tests/test_full_review_gui_h2_h7.py |
+| **Find Name opened files H7** | ui.findname | without a project reads the `text` property | tests/test_full_review_gui_h2_h7.py |
 | **Language lookup GUI** | ui.language_lookup + editor.texteditor | definition/references off the GUI thread; no WaitCursor for the LSP call | tests/test_language_lookup_gui.py |
 | **Import diagram Graphviz** | diagram.importsdgm | Graphviz layout on a worker; scene build stays on the GUI thread | tests/test_import_diagram_layout_thread.py |
 | **Import diagram parse yield** | diagram.importsdgm | participant parse without `processEvents`; one file per event-loop turn | tests/test_import_diagram_no_processevents.py |

@@ -4,8 +4,8 @@
 
 <!-- markdownlint-disable MD060 -->
 
-**Версія:** 1.7  
-**Дата:** 2026-12-20  
+**Версія:** 1.8  
+**Дата:** 2026-12-25  
 **Джерело:** [plugins-implementation-plan.md](plugins-implementation-plan.md)
 
 Матриця відповідності «ТЗ → модуль → тести». Оновлюється при кожній зміні плагінів.
@@ -88,6 +88,13 @@
 | **K8s profile outfile L3** | utils.k8s_execution | унікальне ім’я в `cwd` job; argv і job stub збігаються | tests/test_k8s_profile_outfile_l3.py |
 | **Disasm same-name L4** | analysis.disasm | обхід за `id(code)`; `dis.dis(..., depth=0)`; однакові короткі імена не зникають | tests/test_disasm_same_name_l4.py, tests/test_disasm_pyc_m13.py |
 | **Qt image formats L5** | utils.fileutils | `supportedImageFormats` лише на першому запиті зображення | tests/test_fileutils_image_formats_l5.py |
+| **GitHub PAT redirect H1** | cdmplugins.git.githubapi | редірект лише на `api.github.com`; PAT не йде на інший хост | tests/test_github_api_redirect_h1.py, tests/test_github_api_cap_m5.py |
+| **Pixmap plugin menu H2** | ui.pixmapwidget | `pluginMenus.items()` замість `iteritems` | tests/test_full_review_gui_h2_h7.py |
+| **Outline empty selection H3** | ui.outline | порожній вибір не читає `None.itemType` | tests/test_full_review_gui_h2_h7.py |
+| **Watchpoint model H4** | debugger.watchpointmodel | редагування/enable емітять `sigDataAboutToBeChanged` | tests/test_full_review_gui_h2_h7.py, tests/test_watchpoints.py |
+| **Close&Delete breakpoints H5** | ui.editorsmanager + editor.texteditor + editor.bpmargin | `TextEditor.deleteAllBreakpoints`; `len(lines)` | tests/test_full_review_gui_h2_h7.py |
+| **Profile call menu H6** | profiling.proftable | `QAction.data()` як Python-об’єкт | tests/test_full_review_gui_h2_h7.py |
+| **Find Name opened files H7** | ui.findname | без проєкту читає властивість `text` | tests/test_full_review_gui_h2_h7.py |
 | **Language lookup GUI** | ui.language_lookup + editor.texteditor | definition/references поза GUI; без WaitCursor на час LSP | tests/test_language_lookup_gui.py |
 | **Import diagram Graphviz** | diagram.importsdgm | layout Graphviz у worker; сцена лишається на GUI | tests/test_import_diagram_layout_thread.py |
 | **Import diagram parse yield** | diagram.importsdgm | розбір учасників без `processEvents`; один файл на оберт циклу подій | tests/test_import_diagram_no_processevents.py |

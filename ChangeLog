@@ -1,3 +1,17 @@
+2026 Dec 25
+
+* H1: GitHub REST follows redirects only on ``api.github.com`` and does
+  not forward the PAT to another host
+* H2: pixmap tab context menu iterates plugin menus with ``dict.items``
+* H3: clearing the outline selection disables Find where used instead of
+  reading ``None.itemType``
+* H4: watchpoint edit and enable emit ``sigDataAboutToBeChanged``
+* H5: Close and delete calls ``TextEditor.deleteAllBreakpoints``; the
+  margin measures qutepart ``lines`` with ``len``
+* H6: profile callers/callees menu reads ``QAction.data()`` as a Python
+  object
+* H7: Find Name without a project reads the editor ``text`` property
+
 2026 Dec 20
 
 * C1: Qt plugin path falls back to ``realpath(PyQt5.__file__/Qt5/plugins)``
