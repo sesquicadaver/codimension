@@ -242,7 +242,7 @@ class CDMBreakpointMargin(QWidget):
 
     def deleteAllBreakpoints(self):
         """Deletes all the breakpoints in the buffer"""
-        self.__deleteBreakPointsInLineRange(1, self._qpart.lines())
+        self.__deleteBreakPointsInLineRange(1, len(self._qpart.lines))
 
     def clearBreakpoint(self, line):
         """Clears a breakpoint"""

@@ -30,7 +30,8 @@ import sys
 
 from analysis.disasm import getBufferDisassembled, getCompiledfileDisassembled, getFileDisassembled
 from analysis.notused import NotUsedAnalysisProgress
-from autocomplete.completelists import getJediProject, getOccurrences
+from autocomplete.completelists import getJediProject
+from autocomplete.jediworker import JediDiskLookupDriver
 from debugger.bpwp import DebuggerBreakWatchPoints
 from debugger.calltraceviewer import CallTraceViewer
 from debugger.context import DebuggerContext
@@ -46,6 +47,8 @@ from search.occurrencesprovider import OccurrencesSearchProvider
 from search.searchresultsviewer import SearchResultsViewer, hideSearchTooltip
 from search.searchsupport import ItemToSearchIn, getSearchItemIndex
 from search.vultureprovider import VultureSearchProvider
+from utils.background_task_registry import get_background_task_registry
+from utils.crash_telemetry import note_lifecycle, write_crash_context
 from utils.diskvaluesrelay import getRunParameters
 from utils.fileutils import (
     getFileProperties,
@@ -239,6 +242,10 @@ class CodimensionMainWindow(
             self.__detachedRenderer.show()
 
         self.__registerSearchProviders()
+        self.__jediDiskDriver = JediDiskLookupDriver(self)
+        self.__jediDiskDriver.sigFinished.connect(self.__onFindWhereUsedFinished)
+        self.__jediDiskDriver.sigFailed.connect(self.__onFindWhereUsedFailed)
+        self.__findWhereUsedRequest = None
 
     def restoreWindowPosition(self):
         """Makes sure that the window frame delta is proper"""
@@ -329,6 +336,16 @@ class CodimensionMainWindow(
         self.aiChatViewer = None  # created on demand
         self.aiController = AiWorkspaceController(self)
         self.aiResultViewer.applyDocstringAction().triggered.connect(self.aiController.applyLastDocstring)
+        get_background_task_registry().register(
+            "ai",
+            cancel=self.aiController.requestCancel,
+            wait=self.aiController.shutdown,
+            is_active=self.aiController.isBusy,
+        )
+        # R230: LanguageController is created lazily (see languageController property)
+        # so MainWindow import/construct does not pull LanguageServiceManager →
+        # infrastructure under the offscreen smoke sys.path layout.
+        self._languageController = None
 
         # Create outline viewer
         self.outlineViewer = FileOutlineViewer(self.em, self)
@@ -661,6 +678,15 @@ class CodimensionMainWindow(
             self.settings["xpos"] = self.x()
             self.settings["ypos"] = self.y()
 
+    @property
+    def languageController(self):
+        """R230: capability UI over GlobalData.languageServices (lazy)."""
+        if self._languageController is None:
+            from .language_controller import LanguageController
+
+            self._languageController = LanguageController(GlobalData().languageServices)
+        return self._languageController
+
     def onProjectChanged(self, what):
         """Slot to receive sigProjectChanged signal"""
         if what == CodimensionProject.CompleteProject:
@@ -865,6 +891,23 @@ class CodimensionMainWindow(
             else:
                 self.settings.tabsStatus = self.em.getTabsStatus()
 
+        # R273: refresh breadcrumbs before quiescence / teardown.
+        note_lifecycle("closeEvent")
+        write_crash_context()
+
+        # R271: central quiescence barrier — cancel then wait before teardown/GC.
+        self.__jediDiskDriver.shutdown()
+        occurrences = GlobalData().searchProviders.get(OccurrencesSearchProvider.getName())
+        if occurrences is not None:
+            occurrences.shutdown()
+        registry = get_background_task_registry()
+        registry.request_shutdown()
+        if not registry.wait_all(timeout_ms=5000):
+            active = ", ".join(registry.active_tasks()) or "?"
+            logging.error("Background tasks still running (%s); aborting IDE close", active)
+            event.ignore()
+            return
+
         if self.em.closeEvent(event):
             # The IDE is going to be closed just now
             if self.debugMode:
@@ -885,6 +928,7 @@ class CodimensionMainWindow(
             # - the IDE is closed via Alt+F4
             # It seems that python GC conflicts with QT at finishing. Explicit
             # call of GC resolves the problem.
+            # R271: only reach forced GC after BackgroundTaskRegistry quiescence.
             while gc.collect():
                 pass
 
@@ -1136,6 +1180,36 @@ class CodimensionMainWindow(
             MainWindowTabWidgetBase.VCSAnnotateViewer,
         ] and isPythonMime(currentWidget.getMime())
 
+    def _supportsLanguageCapability(self, capability):
+        """True when the current absolute buffer advertises ``capability`` (R242)."""
+        currentWidget = self.em.currentWidget()
+        if currentWidget is None:
+            return False
+        if currentWidget.getType() not in [
+            MainWindowTabWidgetBase.PlainTextEditor,
+            MainWindowTabWidgetBase.VCSAnnotateViewer,
+        ]:
+            return False
+        path = currentWidget.getFileName()
+        if not path or not os.path.isabs(path):
+            return False
+        try:
+            ctrl = self.languageController
+            editor = currentWidget.getEditor()
+            version = 0
+            if hasattr(editor, "language_document_version"):
+                version = int(editor.language_document_version())
+            document = ctrl.snapshot_for_buffer(
+                path=path,
+                text=editor.text,
+                version=version,
+            )
+        except Exception:
+            return False
+        if document is None:
+            return False
+        return ctrl.supports(document, capability)
+
     def _verticalEdgeChanged(self):
         """Editor setting changed"""
         self.settings["verticalEdge"] = not self.settings["verticalEdge"]
@@ -1308,14 +1382,14 @@ class CodimensionMainWindow(
         self.__loadProject(projectFile)
 
     def __loadProject(self, projectFile):
-        """Loads the given project via ApplicationServices (R102)."""
+        """Loads/switches project via ApplicationServices (R102 / R236)."""
         QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
         if self.em.closeRequest():
             globalData = GlobalData()
             prj = globalData.project
             prj.tabsStatus = self.em.getTabsStatus()
             self.em.closeAll()
-            globalData.appServices.load_project(projectFile)
+            globalData.appServices.switch_project(projectFile)
             if not self._leftSideBar.isMinimized():
                 self.activateProjectTab()
         QApplication.restoreOverrideCursor()
@@ -1401,7 +1475,11 @@ class CodimensionMainWindow(
         )
 
     def _onCheckForUpdates(self):
-        """R172/R173: check GitHub Releases; optional verified download to cache."""
+        """R172/R173/R180: check Releases; verified download; optional apply."""
+        import sys
+
+        from ui.threadcall import call_off_gui
+        from utils.update_apply import VerifiedArtifact, apply_from_cache
         from utils.update_check import check_for_updates, format_update_message
         from utils.update_download import (
             default_update_cache_dir,
@@ -1411,7 +1489,7 @@ class CodimensionMainWindow(
 
         QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
         try:
-            result = check_for_updates()
+            result = call_off_gui(check_for_updates, timeout_ms=60000)
         finally:
             QApplication.restoreOverrideCursor()
 
@@ -1429,27 +1507,70 @@ class CodimensionMainWindow(
                     "Check for updates",
                     text
                     + "\n\nDownload and verify the artifact into the local cache?"
-                    + "\n(Requires a trusted SHA-256; apply/install is not done.)",
+                    + "\n(Requires a trusted SHA-256. You can apply after verify.)",
                     QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel,
                     QMessageBox.Yes,
                 )
                 if answer == QMessageBox.Yes:
                     QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
                     try:
-                        dl = download_and_verify(latest, default_update_cache_dir())
+                        cache_dir = default_update_cache_dir()
+                        dl = call_off_gui(
+                            lambda: download_and_verify(latest, cache_dir),
+                            timeout_ms=300000,
+                        )
                     finally:
                         QApplication.restoreOverrideCursor()
-                    if dl.status == "ok":
+                    if dl.status != "ok":
+                        QMessageBox.warning(
+                            self,
+                            "Check for updates",
+                            (dl.message or "Download failed.") + (f"\n{dl.error}" if dl.error else ""),
+                        )
+                        return
+                    apply_answer = QMessageBox.question(
+                        self,
+                        "Check for updates",
+                        (dl.message or f"Verified:\n{dl.path}")
+                        + "\n\nApply this verified update into the current IDE Python?"
+                        + "\n(Restart Codimension after a successful apply.)",
+                        QMessageBox.Yes | QMessageBox.No,
+                        QMessageBox.No,
+                    )
+                    if apply_answer != QMessageBox.Yes:
                         QMessageBox.information(
                             self,
                             "Check for updates",
-                            dl.message or f"Verified download:\n{dl.path}",
+                            dl.message or f"Verified download kept at:\n{dl.path}",
+                        )
+                        return
+                    verified = VerifiedArtifact(
+                        path=str(dl.path),
+                        sha256=str(dl.sha256 or ""),
+                        tag_name=latest.tag_name,
+                        version=latest.version,
+                        artifact_name=str(dl.artifact_name or ""),
+                    )
+                    QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
+                    try:
+                        applied = apply_from_cache(
+                            verified,
+                            target_python=sys.executable,
+                            expect_version=latest.version or None,
+                        )
+                    finally:
+                        QApplication.restoreOverrideCursor()
+                    if applied.status == "ok":
+                        QMessageBox.information(
+                            self,
+                            "Check for updates",
+                            (applied.message or "Update applied.") + "\nRestart Codimension to load the new version.",
                         )
                     else:
                         QMessageBox.warning(
                             self,
                             "Check for updates",
-                            (dl.message or "Download failed.") + (f"\n{dl.error}" if dl.error else ""),
+                            (applied.message or "Apply failed.") + (f"\n{applied.error}" if applied.error else ""),
                         )
                     return
                 if answer == QMessageBox.No and url:
@@ -1506,32 +1627,54 @@ class CodimensionMainWindow(
         self.em.currentWidget().getEditor().onOccurences()
 
     def findWhereUsed(self, fileName, item):
-        """Find occurences for c/f/g browsers"""
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-        definitions = getOccurrences(None, fileName, item.line, item.pos)
-        QApplication.restoreOverrideCursor()
+        """Find occurences for c/f/g browsers off the GUI thread."""
+        column = getattr(item, "column", None)
+        if column is None:
+            column = item.pos
+        self.__findWhereUsedRequest = {
+            "fileName": fileName,
+            "name": item.name,
+            "line": item.line,
+            "pos": item.pos,
+            "column": column,
+        }
+        self.__jediDiskDriver.request(
+            {
+                "fileName": fileName,
+                "line": item.line,
+                "pos": item.pos,
+            }
+        )
 
+    def __onFindWhereUsedFailed(self, generation, message):
+        """Report a disk Jedi lookup failure without blocking the GUI."""
+        if generation != self.__jediDiskDriver.generation():
+            return
+        logging.error("jedi disk lookup failed: %s", message)
+        self.showStatusBarMessage("No occurrences found")
+
+    def __onFindWhereUsedFinished(self, generation, definitions):
+        """Show disk Jedi occurrence records after the worker returns."""
+        if generation != self.__jediDiskDriver.generation():
+            return
+        request = self.__findWhereUsedRequest or {}
+        fileName = request.get("fileName") or ""
         self.showStatusBarMessage("")
         result = []
-        for definition in definitions:
-            if definition.line is None or definition.module_path is None:
+        for definition in list(definitions or []):
+            occ_line = definition.get("line")
+            module_path = definition.get("module_path")
+            if occ_line is None or module_path is None:
                 continue
 
-            fName = definition.module_path
-            if not fName:
-                fName = fileName
-            lineno = definition.line
+            fName = module_path or fileName
             index = getSearchItemIndex(result, fName)
             if index < 0:
                 widget = self.getWidgetForFileName(fName)
-                if widget is None:
-                    uuid = ""
-                else:
-                    uuid = widget.getUUID()
-                newItem = ItemToSearchIn(fName, uuid)
-                result.append(newItem)
+                uuid = "" if widget is None else widget.getUUID()
+                result.append(ItemToSearchIn(fName, uuid))
                 index = len(result) - 1
-            result[index].addMatch(item.name, lineno)
+            result[index].addMatch(request.get("name") or "", occ_line)
 
         if len(result) == 0:
             self.showStatusBarMessage("No occurrences found")
@@ -1540,7 +1683,12 @@ class CodimensionMainWindow(
         self.displayFindInFiles(
             OccurrencesSearchProvider().getName(),
             result,
-            {"name": item.name, "filename": fileName, "line": item.line, "column": item.column},
+            {
+                "name": request.get("name") or "",
+                "filename": fileName,
+                "line": request.get("line"),
+                "column": request.get("column"),
+            },
         )
 
     def _onTabOpenImport(self):
@@ -1669,7 +1817,7 @@ class CodimensionMainWindow(
         prj.tabsStatus = self.em.getTabsStatus()
         self.em.closeAll()
 
-        GlobalData().project.createNew(
+        GlobalData().appServices.create_project(
             dialog.absProjectFileName,
             {
                 "scriptname": dialog.scriptEdit.text().strip(),

@@ -2,14 +2,12 @@
 # Canonical runtime deps: pyproject.toml [project.dependencies]
 #                          and requirements-runtime.txt (setup.py install_requires)
 # Pinned CI snapshot: constraints.txt (regenerate via scripts/generate_constraints.py)
-# Groups: pip install -c constraints.txt -e ".[dev]"  (tools, lint, test, security, ssh)
+# Groups: pip install -c constraints.txt -e ".[dev]"  (tools, lint, test, security, ssh, mcp)
 #
 # cdmpyparser/cdmcfparser: C extensions have python_requires='>=3.5,<3.10' on PyPI.
 # Excluded — codimension uses built-in pure-Python fallbacks (brief_ast, flow_ast) for 3.10+.
 setuptools>=65.0; python_version >= "3.12"
-cdmgcplugin>=1.0.4
-cdmpylintplugin>=1.0.4
-cdmsysinfoplugin>=1.0.0
+pylint==4.1.5
 pyflakes>=2.1.1
 flake8>=3.7.7
 radon>=4.1.0
@@ -33,3 +31,8 @@ pytest>=9.0.3
 pytest-cov>=4.0.0
 bandit>=1.7.0
 pip-audit>=2.0.0
+
+mcp>=2.0,<3
+tree-sitter>=0.23,<0.27
+tree-sitter-rust>=0.23,<0.25
+tree-sitter-cpp>=0.23,<0.24

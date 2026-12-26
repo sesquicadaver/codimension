@@ -26,6 +26,8 @@
 ### Аналіз проєкту
 
 - `excludeFromAnalysis` — виключення шляхів з аналізу
+- `excludeFromProjectTree` — приховування в Project tree (окремо від analysis)
+- Slow-scan prompt (30 с): діалог з **гарячою** текою (де затримується walk), не меню top-level
 - Автоматичне виключення venv з аналізу
 - Lazy load для Classes/Functions/Globals
 - Tools → Project utilities → Generate requirements file
@@ -46,7 +48,7 @@ Ruff, Mypy, Pytest, Coverage, Bandit, pip-audit, Ruff format, TODO panel, **Git*
 
 - `ExecutionTarget`: local / Docker / SSH / Kubernetes MVP
 - **SSH remote projects (UI):** Open/Create + SFTP Browse…; локальний кеш;
-  Save→upload; Run на хості (IDE debug deferred). Див.
+  Save→upload; Run / Debug / Profile на хості. Див.
   [doc/user/ssh-remote-projects.md](doc/user/ssh-remote-projects.md)
 - SymbolIndex, DependencyGraph, MetricProvider, OverlayLayer, risk score
 - CFG model + taint MVP; AI: Options → AI + ПКМ explain/suggest (`ai_ui` / `CDM_AI_UI`); provider+API key (default offline)
@@ -65,7 +67,7 @@ Ruff, Mypy, Pytest, Coverage, Bandit, pip-audit, Ruff format, TODO panel, **Git*
 
 ### Стан плану
 
-Лінійна черга R100+ **завершена** (включно з R175 safe-mode). Відкладено: R180–R182. Див. [ROADMAP.uk.md](ROADMAP.uk.md).
+Лінійна черга R100+ **завершена** (включно з R175 safe-mode, R180–R182). Див. [ROADMAP.uk.md](ROADMAP.uk.md).
 
 ## Встановлення
 

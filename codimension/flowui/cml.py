@@ -26,7 +26,9 @@ from cdmcfparser import (
     FOR_FRAGMENT,
     FUNCTION_FRAGMENT,
     IF_FRAGMENT,
+    MATCH_FRAGMENT,
     TRY_FRAGMENT,
+    TRY_STAR_FRAGMENT,
     WHILE_FRAGMENT,
 )
 from utils.colorfont import buildColor, cssLikeColor
@@ -584,7 +586,7 @@ class CMLVersion:
                     item.elsePart.leadingCMLComments, False, None, None, None, "loop else parts"
                 )
                 warnings += CMLVersion.validateCMLComments(item.elsePart, validGroups, allGroupId, False)
-        elif item.kind == TRY_FRAGMENT:
+        elif item.kind in (TRY_FRAGMENT, TRY_STAR_FRAGMENT):
             if item.elsePart:
                 warnings += CMLVersion.validateCMLList(
                     item.elsePart.leadingCMLComments, False, None, None, None, "try else parts"
@@ -599,6 +601,17 @@ class CMLVersion:
                 warnings += CMLVersion.validateCMLList(
                     part.leadingCMLComments, False, None, None, None, "try except parts"
                 )
+                warnings += CMLVersion.validateCMLComments(part, validGroups, allGroupId, False)
+        elif item.kind == MATCH_FRAGMENT:
+            for index, part in enumerate(item.parts):
+                if index == 0:
+                    warnings += CMLVersion.validateCMLList(
+                        part.leadingCMLComments, True, scopeGroupStack, validGroups, allGroupId
+                    )
+                else:
+                    warnings += CMLVersion.validateCMLList(
+                        part.leadingCMLComments, False, None, None, None, "match case parts"
+                    )
                 warnings += CMLVersion.validateCMLComments(part, validGroups, allGroupId, False)
         elif item.kind in [CONTROL_FLOW_FRAGMENT, CLASS_FRAGMENT, FUNCTION_FRAGMENT]:
             if item.docstring:

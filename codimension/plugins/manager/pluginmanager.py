@@ -25,6 +25,15 @@ import sys
 
 from packaging.version import Version
 from plugins.capabilities import negotiate_plugin_capabilities
+from plugins.policy import (
+    PluginFileIdentity,
+    build_static_plugin_policy,
+    capture_plugin_file_identity,
+    cdmplugins_package_roots,
+    evaluate_static_plugin_policy,
+    is_trusted_bundled_plugin_path,
+    validate_candidate_before_import,
+)
 from ui.qt import QObject, pyqtSignal
 from utils.settings import SETTINGS_DIR, Settings
 from yapsy.PluginManager import PluginManager
@@ -45,14 +54,9 @@ def bundledPluginSearchPaths() -> list[str]:
     paths break under pytest, wheel entry points, and many launcher layouts.
     """
     paths: list[str] = []
-    try:
-        import cdmplugins
-
-        bundled = os.path.dirname(os.path.abspath(cdmplugins.__file__))
-        if os.path.isdir(bundled):
+    for bundled in cdmplugins_package_roots():
+        if os.path.isdir(bundled) and bundled not in paths:
             paths.append(bundled)
-    except ImportError:
-        pass
 
     if isVirtualEnvironment():
         argv_candidate = os.path.normpath(os.path.dirname(sys.argv[0]) + "/../cdmplugins")
@@ -104,6 +108,13 @@ class CDMPluginManager(PluginManager, QObject):
         self.inactivePlugins = {}  # Categorized inactive plugins
         self.activePlugins = {}  # Categorized active plugins
         self.unknownPlugins = []  # Unknown plugins
+        # R191/A210: candidates skipped before import (path → yapsy candidate tuple)
+        self._pendingImportByPath: dict[str, tuple] = {}
+        # R232: file identity captured when deferring / accepting candidates
+        self._pendingIdentityByPath: dict[str, PluginFileIdentity] = {}
+        self._policySkippedCandidates: list[tuple] = []
+        # R220: path → (conflictType, message) for fail-closed pre-import rejects
+        self._preImportRejects: dict[str, tuple[int, str]] = {}
 
     def load(self):
         """Loads the found plugins"""
@@ -127,7 +138,9 @@ class CDMPluginManager(PluginManager, QObject):
         ensure_imp_compat()
 
         # Now, let's check the plugins. They must be of known category.
+        # R191: disabled paths are filtered inside collectPlugins before import.
         collectedPlugins = self.__collect()
+        self.__registerPolicySkippedPlugins()
         self.__applyDisabledPlugins(collectedPlugins)
 
         self.__checkIDECompatibility(collectedPlugins)
@@ -137,6 +150,306 @@ class CDMPluginManager(PluginManager, QObject):
         self.__activatePlugins(collectedPlugins)
 
         self.saveDisabledPlugins()
+
+    def collectPlugins(self):
+        """Locate plugins, apply static policy, then import accepted ones (R191/R220).
+
+        Yapsy's default ``collectPlugins`` imports every candidate. User-disabled
+        plugins and fail-closed static policy rejects must never execute plugin
+        code until (if ever) they become eligible.
+        """
+        self.locatePlugins()
+        self._policySkippedCandidates = []
+        self._pendingImportByPath = {}
+        self._pendingIdentityByPath = {}
+        self._preImportRejects = {}
+        disabled_paths = self.__disabledPluginPathSet()
+        ide_version = self.__hostIdeVersion()
+
+        kept: list[tuple] = []
+        kept_identities: dict[str, PluginFileIdentity] = {}
+        for candidate in list(getattr(self, "_candidates", []) or []):
+            info_file, filepath, plugin_info = candidate
+            norm = normalize_plugin_path(plugin_info.path)
+            identity = capture_plugin_file_identity(
+                info_path=str(info_file or ""),
+                module_filepath=str(filepath or ""),
+            )
+            if not identity.valid:
+                logging.info(
+                    "Skipping import of plugin at %s: %s (invalid identity; R254)",
+                    norm,
+                    identity.invalid_reason or "unreadable or oversized member",
+                )
+                self._policySkippedCandidates.append(candidate)
+                self._preImportRejects[norm] = (
+                    CDMPluginManager.BAD_BASE_CLASS,
+                    identity.invalid_reason or "plugin identity invalid (R254)",
+                )
+                continue
+            if norm in disabled_paths:
+                logging.info(
+                    "Skipping import of disabled plugin at %s (manifest-only; R191/A210)",
+                    norm,
+                )
+                self._policySkippedCandidates.append(candidate)
+                self._pendingImportByPath[norm] = candidate
+                self._pendingIdentityByPath[norm] = identity
+                continue
+
+            try:
+                version = str(plugin_info.details.get("Documentation", "Version") or "0")
+            except Exception:
+                version = "0"
+            policy = build_static_plugin_policy(
+                info_path=str(info_file or ""),
+                module_filepath=str(filepath or ""),
+                name=str(getattr(plugin_info, "name", "") or ""),
+                version=version,
+                plugin_path=norm,
+                require_manifest=not is_trusted_bundled_plugin_path(norm),
+            )
+            decision = evaluate_static_plugin_policy(
+                policy,
+                ide_version=ide_version,
+                bad_base_class=CDMPluginManager.BAD_BASE_CLASS,
+                incompatible_ide=CDMPluginManager.INCOMPATIBLE_IDE_VERSION_CONFLICT,
+                incompatible_capabilities=CDMPluginManager.INCOMPATIBLE_CAPABILITIES,
+            )
+            if not decision.ok:
+                logging.info(
+                    "Skipping import of plugin at %s: %s (static policy; R220/R225)",
+                    norm,
+                    decision.reason,
+                )
+                self._policySkippedCandidates.append(candidate)
+                self._preImportRejects[norm] = (decision.conflict_code, decision.reason)
+                continue
+            kept.append(candidate)
+            kept_identities[norm] = identity
+
+        self._candidates = self.__filterPreImportConflicts(kept)
+        self._candidates = self.__validateCandidatesBeforeImport(
+            self._candidates,
+            kept_identities,
+            ide_version=ide_version,
+        )
+        self.loadPlugins()
+
+    @staticmethod
+    def __hostIdeVersion() -> str:
+        """Best-effort IDE version for pre-import checks (falls back to ``0``)."""
+        try:
+            from utils.globals import GlobalData
+
+            version = getattr(GlobalData(), "version", None)
+            if version:
+                return str(version)
+        except Exception:
+            pass
+        return "0"
+
+    def __filterPreImportConflicts(self, candidates: list[tuple]) -> list[tuple]:
+        """Drop lower-priority same-name candidates before import (R220)."""
+
+        def _meta(candidate: tuple) -> tuple[str, Version, bool, tuple]:
+            _info_file, _filepath, plugin_info = candidate
+            name = str(getattr(plugin_info, "name", "") or "")
+            try:
+                raw_ver = str(plugin_info.details.get("Documentation", "Version") or "0")
+            except Exception:
+                raw_ver = "0"
+            try:
+                ver = Version(raw_ver)
+            except Exception:
+                ver = Version("0")
+            is_user = normalize_plugin_path(plugin_info.path).startswith(normalize_plugin_path(SETTINGS_DIR))
+            return name, ver, is_user, candidate
+
+        by_name: dict[str, list[tuple[str, Version, bool, tuple]]] = {}
+        for candidate in candidates:
+            name, ver, is_user, raw = _meta(candidate)
+            by_name.setdefault(name, []).append((name, ver, is_user, raw))
+
+        kept: list[tuple] = []
+        for name, group in by_name.items():
+            if len(group) == 1:
+                kept.append(group[0][3])
+                continue
+            # Prefer user plugins; among equals prefer highest version.
+            ranked = sorted(group, key=lambda item: (item[2], item[1]), reverse=True)
+            winner = ranked[0]
+            kept.append(winner[3])
+            for loser in ranked[1:]:
+                _n, _v, is_user, candidate = loser
+                _info_file, _filepath, plugin_info = candidate
+                norm = normalize_plugin_path(plugin_info.path)
+                if winner[2] and not is_user:
+                    conflict = CDMPluginManager.SYSTEM_USER_CONFLICT
+                    message = "It conflicts with a user plugin of the same name"
+                else:
+                    conflict = CDMPluginManager.VERSION_CONFLICT
+                    message = "It conflicts with another plugin of the same name"
+                logging.info(
+                    "Skipping import of plugin '%s' at %s due to pre-import conflict (R220)",
+                    name,
+                    norm,
+                )
+                self._policySkippedCandidates.append(candidate)
+                self._preImportRejects[norm] = (conflict, message)
+        return kept
+
+    def __validateCandidatesBeforeImport(
+        self,
+        candidates: list[tuple],
+        identities: dict[str, PluginFileIdentity],
+        *,
+        ide_version: str,
+    ) -> list[tuple]:
+        """Re-check file identity + static policy immediately before import (R232)."""
+        accepted: list[tuple] = []
+        for candidate in candidates:
+            info_file, filepath, plugin_info = candidate
+            norm = normalize_plugin_path(plugin_info.path)
+            try:
+                version = str(plugin_info.details.get("Documentation", "Version") or "0")
+            except Exception:
+                version = "0"
+            decision = validate_candidate_before_import(
+                info_path=str(info_file or ""),
+                module_filepath=str(filepath or ""),
+                name=str(getattr(plugin_info, "name", "") or ""),
+                version=version,
+                plugin_path=norm,
+                expected_identity=identities.get(norm),
+                ide_version=ide_version,
+                require_manifest=not is_trusted_bundled_plugin_path(norm),
+                bad_base_class=CDMPluginManager.BAD_BASE_CLASS,
+                incompatible_ide=CDMPluginManager.INCOMPATIBLE_IDE_VERSION_CONFLICT,
+                incompatible_capabilities=CDMPluginManager.INCOMPATIBLE_CAPABILITIES,
+            )
+            if not decision.ok:
+                logging.info(
+                    "Skipping import of plugin at %s: %s (pre-import gate; R232)",
+                    norm,
+                    decision.reason,
+                )
+                self._policySkippedCandidates.append(candidate)
+                self._preImportRejects[norm] = (decision.conflict_code, decision.reason)
+                continue
+            accepted.append(candidate)
+        return accepted
+
+    def materializePlugin(self, cdm_plugin: "CDMPluginInfo") -> None:
+        """Import a previously policy-skipped plugin module (enable path).
+
+        R232: re-validate manifest and on-disk identity before ``loadPlugins()``.
+        """
+        if cdm_plugin.getObject() is not None:
+            return
+        norm = normalize_plugin_path(cdm_plugin.getPath())
+        candidate = self._pendingImportByPath.pop(norm, None)
+        expected = self._pendingIdentityByPath.pop(norm, None)
+        if candidate is None:
+            raise RuntimeError(f"No deferred import available for plugin at {norm}")
+        info_file, filepath, plugin_info = candidate
+        try:
+            version = str(plugin_info.details.get("Documentation", "Version") or "0")
+        except Exception:
+            version = "0"
+        decision = validate_candidate_before_import(
+            info_path=str(info_file or ""),
+            module_filepath=str(filepath or ""),
+            name=str(getattr(plugin_info, "name", "") or ""),
+            version=version,
+            plugin_path=norm,
+            expected_identity=expected,
+            ide_version=self.__hostIdeVersion(),
+            require_manifest=not is_trusted_bundled_plugin_path(norm),
+            bad_base_class=CDMPluginManager.BAD_BASE_CLASS,
+            incompatible_ide=CDMPluginManager.INCOMPATIBLE_IDE_VERSION_CONFLICT,
+            incompatible_capabilities=CDMPluginManager.INCOMPATIBLE_CAPABILITIES,
+        )
+        if not decision.ok:
+            self._preImportRejects[norm] = (decision.conflict_code, decision.reason)
+            cdm_plugin.conflictType = decision.conflict_code
+            cdm_plugin.conflictMessage = decision.reason
+            raise RuntimeError(f"Deferred plugin at {norm} failed pre-import gate: {decision.reason}")
+        self._candidates = [candidate]
+        self.loadPlugins()
+        if cdm_plugin.getObject() is None:
+            raise RuntimeError(f"Failed to import deferred plugin at {norm}")
+        if not cdm_plugin.categoryName:
+            bases = getBaseClassNames(cdm_plugin.getObject())
+            for category in CATEGORIES:
+                if category in bases:
+                    cdm_plugin.categoryName = category
+                    break
+
+    def __disabledPluginPathSet(self) -> set[str]:
+        """Return normalized paths listed in Settings ``disabledPlugins``."""
+        paths: set[str] = set()
+        for disabledPlugin in Settings()["disabledPlugins"]:
+            try:
+                _conflict_type, path, _message = CDMPluginInfo.parseDisabledLine(disabledPlugin)
+            except Exception as exc:
+                logging.warning(str(exc))
+                continue
+            paths.add(normalize_plugin_path(path))
+        return paths
+
+    def __disabledPluginRecords(self) -> dict[str, tuple[int, str]]:
+        """Map normalized path → (conflictType, conflictMessage)."""
+        records: dict[str, tuple[int, str]] = {}
+        for disabledPlugin in Settings()["disabledPlugins"]:
+            try:
+                conflict_type, path, message = CDMPluginInfo.parseDisabledLine(disabledPlugin)
+            except Exception as exc:
+                logging.warning(str(exc))
+                continue
+            records[normalize_plugin_path(path)] = (conflict_type, message)
+        return records
+
+    def __registerPolicySkippedPlugins(self) -> None:
+        """Register manifest-only stubs for plugins skipped before import (R191/R220)."""
+        records = self.__disabledPluginRecords()
+        for candidate in self._policySkippedCandidates:
+            _info_file, filepath, plugin_info = candidate
+            norm = normalize_plugin_path(plugin_info.path)
+            if norm in self._preImportRejects:
+                conflict_type, message = self._preImportRejects[norm]
+            else:
+                conflict_type, message = records.get(
+                    norm,
+                    (CDMPluginManager.USER_DISABLED, "Disabled by user policy"),
+                )
+            stub = CDMPluginInfo(plugin_info)
+            stub.isEnabled = False
+            stub.conflictType = conflict_type
+            stub.conflictMessage = message or "Disabled by user policy"
+            category = guess_plugin_category_from_source(filepath)
+            if not category:
+                try:
+                    version = str(plugin_info.details.get("Documentation", "Version") or "0")
+                except Exception:
+                    version = "0"
+                policy = build_static_plugin_policy(
+                    info_path=str(_info_file or ""),
+                    module_filepath=str(filepath or ""),
+                    name=str(getattr(plugin_info, "name", "") or ""),
+                    version=version,
+                    plugin_path=norm,
+                    require_manifest=not is_trusted_bundled_plugin_path(norm),
+                )
+                category = policy.category
+            if category:
+                stub.categoryName = category
+                if category in self.inactivePlugins:
+                    self.inactivePlugins[category].append(stub)
+                else:
+                    self.inactivePlugins[category] = [stub]
+            else:
+                self.unknownPlugins.append(stub)
 
     def __collect(self):
         """Checks that the plugins belong to what is known"""
@@ -288,11 +601,12 @@ class CDMPluginManager(PluginManager, QObject):
             except Exception as excpt:
                 logging.warning(str(excpt))
                 continue
+            norm_path = normalize_plugin_path(path)
 
             found = False
             for category in collectedPlugins:
-                for plugin in collectedPlugins[category]:
-                    if plugin.getPath() == path:
+                for plugin in list(collectedPlugins[category]):
+                    if normalize_plugin_path(plugin.getPath()) == norm_path:
                         found = True
                         plugin.conflictType = conflictType
                         plugin.conflictMessage = conflictMessage
@@ -308,11 +622,16 @@ class CDMPluginManager(PluginManager, QObject):
             if not found:
                 # Second try - search through the unknown plugins
                 for plugin in self.unknownPlugins:
-                    if plugin.getPath() == path:
+                    if normalize_plugin_path(plugin.getPath()) == norm_path:
                         found = True
                         plugin.conflictType = conflictType
                         plugin.conflictMessage = conflictMessage
                         break
+
+            if not found:
+                # Already registered as a policy-skipped stub (R191) — OK.
+                if norm_path in self._pendingImportByPath:
+                    found = True
 
             if not found:
                 logging.warning(
@@ -458,6 +777,12 @@ class CDMPluginManager(PluginManager, QObject):
 
         If there is no conflict then returns None
         """
+        # R191: materialize deferred imports before touching plugin_object.
+        try:
+            self.materializePlugin(cdmPlugin)
+        except Exception as exc:
+            return f"Error importing plugin: {exc}"
+
         # First, check the base class
         baseClasses = getBaseClassNames(cdmPlugin.getObject())
         category = None
@@ -540,7 +865,7 @@ class CDMPluginInfo:
         """Used for the setting file"""
         if self.isEnabled is None or self.isEnabled:
             return None
-        return str(self.conflictType) + ":::" + self.__info.path + ":::" + self.conflictMessage
+        return str(self.conflictType) + ":::" + normalize_plugin_path(self.__info.path) + ":::" + self.conflictMessage
 
     @staticmethod
     def parseDisabledLine(configLine):
@@ -598,23 +923,56 @@ class CDMPluginInfo:
         self.conflictType = conflictType
         self.conflictMessage = conflictMessage
 
-        if self.getObject().is_activated:
+        obj = self.getObject()
+        if obj is not None and getattr(obj, "is_activated", False):
             if self.categoryName == "VersionControlSystemInterface":
                 from utils.globals import GlobalData
 
                 GlobalData().mainWindow.dismissVCSPlugin(self)
-            self.getObject().deactivate()
+            obj.deactivate()
 
     def enable(self):
         """Enables the plugin"""
-        if not self.getObject().is_activated:
-            from utils.globals import GlobalData
+        from utils.globals import GlobalData
 
+        manager = GlobalData().pluginManager
+        manager.materializePlugin(self)
+
+        if not self.getObject().is_activated:
             self.getObject().activate(Settings(), GlobalData())
 
         self.isEnabled = True
         self.conflictType = CDMPluginManager.NO_CONFLICT
         self.conflictMessage = ""
+
+
+def normalize_plugin_path(path: str) -> str:
+    """Canonical plugin path for policy matching (R191)."""
+    if not path:
+        return ""
+    normalized = os.path.normpath(os.path.abspath(str(path)))
+    # yapsy may leave a trailing ``/.`` when Module = .
+    if normalized.endswith(os.sep + "."):
+        normalized = os.path.dirname(normalized)
+    return normalized
+
+
+def guess_plugin_category_from_source(module_filepath: str) -> str | None:
+    """Infer plugin category from source text without importing (R191/R220)."""
+    from plugins.policy import guess_category_from_text, resolve_plugin_source_path
+
+    path = resolve_plugin_source_path(module_filepath)
+    if not path:
+        return None
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+    except OSError:
+        return None
+    category = guess_category_from_text(text)
+    if category is None:
+        return None
+    return str(category)
 
 
 def getBaseClassNames(inst):

@@ -21,14 +21,21 @@
 
 import logging
 import os.path
+from typing import cast
 
-from autocomplete.bufferutils import getContext
-from autocomplete.completelists import getCallSignatures, getCompletionList, getDefinitions, getOccurrences
+from autocomplete.bufferutils import getContext, getEditorTags
+from autocomplete.jediworker import JediTaskDriver
 from cdmpyparser import getBriefModuleInfoFromMemory
+from core.document_snapshot import DocumentSnapshot
+from core.document_store import ResolutionStatus
+from core.language import LanguageCapability
+from core.semantic import SymbolLocation
+from infrastructure.file_uri import file_uri_to_path
 from search.occurrencesprovider import OccurrencesSearchProvider
 from search.searchsupport import ItemToSearchIn, getSearchItemIndex
 from ui.calltip import Calltip
 from ui.completer import CodeCompleter
+from ui.language_lookup import LanguageLookupDriver
 from ui.mainwindowtabwidgetbase import MainWindowTabWidgetBase
 from ui.qt import QAction, QApplication, QCursor, QEvent, QPlainTextEdit, Qt, QTextOption, QTimer, QToolTip, pyqtSignal
 from utils.diskvaluesrelay import getFileEncoding, setFileEncoding
@@ -72,6 +79,8 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
 
         self.onTextZoomChanged()
         self.__initMargins(debugger)
+        # Monotonic LSP/DocumentStore version for this buffer (R245).
+        self._language_document_version = 0
 
         self.cursorPositionChanged.connect(self._onCursorPositionChanged)
 
@@ -92,6 +101,19 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         self.__inCompletion = False
         self.__completer.activated.connect(self.insertCompletion)
         self.__lastTabPosition = None
+        self.__jediDriver = JediTaskDriver(self)
+        self.__jediDriver.sigFinished.connect(self.__onJediFinished)
+        self.__jediDriver.sigFailed.connect(self.__onJediFailed)
+        self.__jediCachePrefix = None
+        self.__jediCacheWords = []
+        self.__jediCalltipShowMessage = True
+        self.__jediDefinitionMode = None
+        self.__jediOccurrencesFile = ""
+        self.__jediOccurrencesCursor = (0, 0)
+        self.__languageLookup = LanguageLookupDriver(self)
+        self.__languageLookup.sigFinished.connect(self.__onLanguageLookupFinished)
+        self.__languageLookup.sigFailed.connect(self.__onLanguageLookupFailed)
+        self.__languageLookupVersion = 0
 
         # Calltip support
         self.__calltip = None
@@ -108,9 +130,10 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         # At the termination time the indenter is set to None to release
         # the editor reference. However a paint event may still appear for
         # the editor to be closed. The paint event uses the indenter in the
-        # qutepart code. So the condition below prevents a crash
+        # qutepart code. So the condition below prevents a crash.
+        # Prefer super() so QutepartWrapper's PyQt5 float drawLine guard runs.
         if self._indenter is not None:
-            QutepartWrapper._drawIndentMarkersAndEdge(self, paintEventRect)
+            super()._drawIndentMarkersAndEdge(paintEventRect)
 
     def dedentLine(self):
         """Dedent the current line or selection"""
@@ -551,18 +574,20 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
             self.cursorPosition = line, 0
             self.ensureLineOnScreen(line)
 
-    def onAutoComplete(self):
-        """Triggered when ctrl+space or TAB is clicked"""
-        if self.isReadOnly():
-            return
+    def __jediSnapshot(self):
+        """Capture buffer text and cursor for a worker-thread Jedi request."""
+        line, pos = self.cursorPosition
+        fallback = list(getEditorTags(self))
+        return {
+            "text": self.text,
+            "fileName": self._parent.getFileName(),
+            "line": line,
+            "pos": pos,
+            "fallback": fallback,
+        }
 
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-        self.__inCompletion = True
-        self.__completionPrefix = self.getWordBeforeCursor()
-        words = getCompletionList(self, self._parent.getFileName())
-
-        QApplication.restoreOverrideCursor()
-
+    def __applyCompletionWords(self, words, preview=False):
+        """Show the completer for ``words`` using the current prefix."""
         if len(words) == 0:
             self.setFocus()
             self.__inCompletion = False
@@ -585,8 +610,11 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         if self.selectedText:
             self.clearSelection()
 
-        if count == 1:
+        if count == 1 and not preview:
             self.insertCompletion(self.__completer.currentCompletion())
+        elif count == 1 and preview:
+            self.__inCompletion = False
+            return
         else:
             cRectangle = self.cursorRect()
             cRectangle.setLeft(cRectangle.left() + self.viewport().x())
@@ -599,26 +627,28 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
             self.__lastTabPosition = None
         self.__inCompletion = False
 
+    def onAutoComplete(self):
+        """Triggered when ctrl+space or TAB is clicked"""
+        if self.isReadOnly():
+            return
+
+        self.__inCompletion = True
+        self.__completionPrefix = self.getWordBeforeCursor()
+        if not self.isPythonBuffer():
+            self.__applyCompletionWords(list(getEditorTags(self)))
+            return
+
+        if self.__jediCachePrefix == self.__completionPrefix and self.__jediCacheWords:
+            self.__applyCompletionWords(list(self.__jediCacheWords), preview=True)
+        self.__jediDriver.request("complete", self.__jediSnapshot())
+
     def onTagHelp(self):
         """Provides help for an item if available"""
         if not self.isPythonBuffer():
             return
 
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-        definitions = getDefinitions(self, self._parent.getFileName())
-        QApplication.restoreOverrideCursor()
-
-        parts = []
-        for definition in definitions:
-            header = "Type: " + definition[3]
-            if definition[5]:
-                header += "\nModule: " + definition[5]
-            parts.append(header + "\n\n" + definition[4])
-
-        if parts:
-            QToolTip.showText(self.mapToGlobal(self.cursorRect().bottomLeft()), "<pre>" + "\n\n".join(parts) + "</pre>")
-        else:
-            GlobalData().mainWindow.showStatusBarMessage("Definition is not found")
+        self.__jediDefinitionMode = "help"
+        self.__jediDriver.request("definitions", self.__jediSnapshot())
 
     def makeLineFirst(self):
         """Make the cursor line the first on the screen"""
@@ -665,22 +695,10 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
             self.cursorPosition = safeLastVisible, 0
 
     def onGotoDefinition(self):
-        """The user requested a jump to definition"""
-        if not self.isPythonBuffer():
+        """The user requested a jump to definition (capability-driven, R242)."""
+        if self.__queue_language_lookup("definition"):
             return
-
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-        definitions = getDefinitions(self, self._parent.getFileName())
-        QApplication.restoreOverrideCursor()
-
-        if definitions:
-            if len(definitions) == 1:
-                GlobalData().mainWindow.openFile(definitions[0][0], definitions[0][1], definitions[0][2] + 1)
-            else:
-                if hasattr(self._parent, "importsBar"):
-                    self._parent.importsBar.showDefinitions(definitions)
-        else:
-            GlobalData().mainWindow.showStatusBarMessage("Definition is not found")
+        self.__goto_python_definition()
 
     def onScopeBegin(self):
         """The user requested jumping to the current scope begin"""
@@ -698,27 +716,8 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         if not self.isPythonBuffer():
             return
 
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-        signatures = getCallSignatures(self, self._parent.getFileName())
-        QApplication.restoreOverrideCursor()
-
-        if not signatures:
-            if showMessage:
-                GlobalData().mainWindow.showStatusBarMessage("No calltip found")
-            return
-
-        # For the time being let's take only the first signature...
-        calltipParams = []
-        for param in signatures[0].params:
-            calltipParams.append(param.description[len(param.type) + 1 :])
-        calltip = signatures[0].name + "(" + ", ".join(calltipParams) + ")"
-
-        self.__calltip = Calltip(self)
-        self.__calltip.showCalltip(calltip, signatures[0].index)
-
-        line = signatures[0].bracket_start[0]
-        column = signatures[0].bracket_start[1]
-        self.__callPosition = self.mapToAbsPosition(line - 1, column)
+        self.__jediCalltipShowMessage = showMessage
+        self.__jediDriver.request("signatures", self.__jediSnapshot())
 
     def __resetCalltip(self):
         """Hides the calltip and resets how it was shown"""
@@ -740,77 +739,283 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
                 self.__resetCalltip()
                 return
 
-            QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-            signatures = getCallSignatures(self, self._parent.getFileName())
-            QApplication.restoreOverrideCursor()
-
-            if not signatures:
-                self.__resetCalltip()
-                return
-
-            line = signatures[0].bracket_start[0]
-            column = signatures[0].bracket_start[1]
-            callPosition = self.mapToAbsPosition(line - 1, column)
-
-            if callPosition != self.__callPosition:
-                self.__resetCalltip()
-            else:
-                # It is still the same call, check the commas
-                self.__calltip.highlightParameter(signatures[0].index)
+            self.__jediCalltipShowMessage = False
+            self.__jediDefinitionMode = "calltip-update"
+            self.__jediDriver.request("signatures", self.__jediSnapshot())
 
     def onOccurences(self):
-        """The user requested a list of occurences"""
-        if not self.isPythonBuffer():
-            return
+        """The user requested a list of occurences (capability-driven, R242)."""
         if self._parent.getType() == MainWindowTabWidgetBase.VCSAnnotateViewer:
             return
         if not os.path.isabs(self._parent.getFileName()):
             GlobalData().mainWindow.showStatusBarMessage("Please save the buffer and try again")
             return
 
-        fileName = self._parent.getFileName()
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-        definitions = getOccurrences(self, fileName)
-        QApplication.restoreOverrideCursor()
+        if self.__queue_language_lookup("references"):
+            return
+        self.__show_python_occurrences()
 
+    def __goto_python_definition(self):
+        """Fall back to the Jedi definition worker for a Python buffer."""
+        if not self.isPythonBuffer():
+            return
+        self.__jediDefinitionMode = "goto"
+        self.__jediDriver.request("definitions", self.__jediSnapshot())
+
+    def __show_python_occurrences(self):
+        """Queue Jedi occurrences for a Python buffer off the GUI thread."""
+        if not self.isPythonBuffer():
+            return
+
+        line, pos = self.cursorPosition
+        self.__jediOccurrencesFile = self._parent.getFileName()
+        self.__jediOccurrencesCursor = (line, pos)
+        self.__jediDriver.request(
+            "occurrences",
+            {
+                "text": self.text,
+                "fileName": self.__jediOccurrencesFile,
+                "line": line,
+                "pos": pos,
+            },
+        )
+
+    def __apply_python_occurrences(self, definitions):
+        """Show Jedi occurrence records returned by the worker."""
+        fileName = self.__jediOccurrencesFile
+        line, pos = self.__jediOccurrencesCursor
         result = []
         for definition in definitions:
-            if definition.line is None or definition.module_path is None:
+            occ_line = definition.get("line")
+            module_path = definition.get("module_path")
+            if occ_line is None or module_path is None:
                 continue
 
-            fName = definition.module_path
-            if not fName:
-                fName = fileName
-            lineno = definition.line
+            fName = module_path or fileName
             index = getSearchItemIndex(result, fName)
             if index < 0:
                 widget = GlobalData().mainWindow.getWidgetForFileName(fName)
-                if widget is None:
-                    uuid = ""
-                else:
-                    uuid = widget.getUUID()
-                newItem = ItemToSearchIn(fName, uuid)
-                result.append(newItem)
+                uuid = "" if widget is None else widget.getUUID()
+                result.append(ItemToSearchIn(fName, uuid))
                 index = len(result) - 1
-            result[index].addMatch(definition.name, lineno)
+            result[index].addMatch(definition.get("name") or "", occ_line)
 
         if len(result) == 0:
             GlobalData().mainWindow.showStatusBarMessage("No occurences found")
             return
 
-        # There are found items
         GlobalData().mainWindow.showStatusBarMessage("")
-
         GlobalData().mainWindow.displayFindInFiles(
             OccurrencesSearchProvider().getName(),
             result,
             {
-                "name": definitions[0].name,
+                "name": definitions[0].get("name") or "",
+                "filename": fileName,
+                "line": line + 1,
+                "column": pos,
+            },
+        )
+
+    def language_document_version(self) -> int:
+        """Return the editor-owned monotonic document version (R245)."""
+        return int(self._language_document_version)
+
+    def reset_language_document_version(self) -> int:
+        """Reset the document version to ``0`` (open / Save As migrate)."""
+        self._language_document_version = 0
+        return 0
+
+    def bump_language_document_version(self) -> int:
+        """Increment and return the document version after an editor change."""
+        self._language_document_version = int(self._language_document_version) + 1
+        return int(self._language_document_version)
+
+    def __language_document_snapshot(self) -> DocumentSnapshot | None:
+        """Build a DocumentSnapshot using the editor-owned version (R245).
+
+        Must never force ``version=0`` after prior edits — that regresses
+        DocumentStore and LSP ``didChange`` sequencing.
+        """
+        path = self._parent.getFileName()
+        if not path or not os.path.isabs(path):
+            return None
+        try:
+            ctrl = GlobalData().mainWindow.languageController
+        except Exception:
+            return None
+        return ctrl.snapshot_for_buffer(
+            path=path,
+            text=self.text,
+            version=self.language_document_version(),
+        )
+
+    def __queue_language_lookup(self, kind: str) -> bool:
+        """Queue a definition or references query when the language service supports it.
+
+        The snapshot and capability check stay on the GUI thread. The controller
+        call runs on ``LanguageLookupDriver`` so the editor does not set a wait
+        cursor for the duration of the language-server request.
+        """
+        document = self.__language_document_snapshot()
+        if document is None:
+            return False
+        try:
+            ctrl = GlobalData().mainWindow.languageController
+        except Exception:
+            return False
+        capability = LanguageCapability.DEFINITION if kind == "definition" else LanguageCapability.REFERENCES
+        if not ctrl.supports(document, capability):
+            return False
+        self.__languageLookupVersion = self.language_document_version()
+        self.__languageLookup.request(
+            kind,
+            {
+                "controller": ctrl,
+                "document": document,
+                "offset": self.absCursorPosition,
+            },
+        )
+        return True
+
+    def __onLanguageLookupFinished(self, generation, kind, result):
+        """Apply definition or references after the worker returns."""
+        if generation != self.__languageLookup.generation():
+            return
+        if self.language_document_version() != self.__languageLookupVersion:
+            return
+        locations = cast(tuple[SymbolLocation, ...], tuple(result or ()))
+        if kind == "definition":
+            if locations:
+                self.__goto_symbol_locations(locations, empty_message="Definition is not found")
+                return
+            if not self.isPythonBuffer():
+                GlobalData().mainWindow.showStatusBarMessage("Definition is not found")
+                return
+            self.__goto_python_definition()
+            return
+        if locations:
+            self.__display_symbol_locations(locations, empty_message="No occurences found")
+            return
+        if not self.isPythonBuffer():
+            GlobalData().mainWindow.showStatusBarMessage("No occurences found")
+            return
+        self.__show_python_occurrences()
+
+    def __onLanguageLookupFailed(self, generation, kind, message):
+        """Report a language lookup failure and fall back for Python buffers."""
+        if generation != self.__languageLookup.generation():
+            return
+        logging.error("language lookup failed (%s): %s", kind, message)
+        if kind == "definition":
+            if self.isPythonBuffer():
+                self.__goto_python_definition()
+            else:
+                GlobalData().mainWindow.showStatusBarMessage("Definition is not found")
+            return
+        if self.isPythonBuffer():
+            self.__show_python_occurrences()
+        else:
+            GlobalData().mainWindow.showStatusBarMessage("No occurences found")
+
+    def __goto_symbol_locations(
+        self,
+        locations: tuple[SymbolLocation, ...],
+        *,
+        empty_message: str,
+    ) -> None:
+        """Navigate to one or more SymbolLocation results.
+
+        R246: skip ``UNRESOLVED`` locations — DocumentStore already refused
+        them; do not open the path via an unbounded filesystem fallback.
+        """
+        if not locations:
+            GlobalData().mainWindow.showStatusBarMessage(empty_message)
+            return
+        defs = []
+        for loc in locations:
+            if not loc.is_navigable():
+                continue
+            path = file_uri_to_path(loc.uri)
+            if not path:
+                continue
+            line, col = self.__line_col_for_location(loc)
+            defs.append([path, line + 1, col, "", "", ""])
+        if not defs:
+            GlobalData().mainWindow.showStatusBarMessage(empty_message)
+            return
+        if len(defs) == 1:
+            GlobalData().mainWindow.openFile(defs[0][0], defs[0][1], defs[0][2] + 1)
+            return
+        if hasattr(self._parent, "importsBar"):
+            self._parent.importsBar.showDefinitions(defs)
+
+    def __display_symbol_locations(
+        self,
+        locations: tuple[SymbolLocation, ...],
+        *,
+        empty_message: str,
+    ) -> None:
+        """Show SymbolLocation hits in the Find-in-Files pane."""
+        if not locations:
+            GlobalData().mainWindow.showStatusBarMessage(empty_message)
+            return
+        fileName = self._parent.getFileName()
+        word = self.getCurrentWord() or ""
+        result: list[ItemToSearchIn] = []
+        for loc in locations:
+            if not loc.is_navigable():
+                continue
+            path = file_uri_to_path(loc.uri) or fileName
+            line, _col = self.__line_col_for_location(loc)
+            lineno = line + 1
+            index = getSearchItemIndex(result, path)
+            if index < 0:
+                widget = GlobalData().mainWindow.getWidgetForFileName(path)
+                uuid = "" if widget is None else widget.getUUID()
+                result.append(ItemToSearchIn(path, uuid))
+                index = len(result) - 1
+            result[index].addMatch(word, lineno)
+        if not result:
+            GlobalData().mainWindow.showStatusBarMessage(empty_message)
+            return
+        GlobalData().mainWindow.showStatusBarMessage("")
+        GlobalData().mainWindow.displayFindInFiles(
+            OccurrencesSearchProvider().getName(),
+            result,
+            {
+                "name": word,
                 "filename": fileName,
                 "line": self.cursorPosition[0] + 1,
                 "column": self.cursorPosition[1],
             },
         )
+
+    def __line_col_for_location(self, location: SymbolLocation) -> tuple[int, int]:
+        """Map a SymbolLocation span to 0-based ``(line, col)``.
+
+        R246: only use the current buffer or DocumentStore resolution — never
+        an unbounded ``open()`` that bypasses workspace containment.
+        """
+        if location.resolution_status is not ResolutionStatus.RESOLVED:
+            return 0, 0
+        path = file_uri_to_path(location.uri)
+        current = self._parent.getFileName()
+        if path and os.path.realpath(path) == os.path.realpath(current):
+            line, col = DocumentSnapshot(
+                uri=location.uri,
+                text=self.text,
+            ).offset_to_line_col(location.span.start)
+            return int(line), int(col)
+        try:
+            ctrl = GlobalData().mainWindow.languageController
+            store = ctrl.manager.document_store
+            snap = store.resolve(location.uri) if store is not None else None
+            if snap is not None:
+                line, col = snap.offset_to_line_col(location.span.start)
+                return int(line), int(col)
+        except Exception:
+            pass
+        return 0, 0
 
     def insertCompletion(self, text):
         """Triggered when a completion is selected"""
@@ -905,6 +1110,12 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         if bpointMargin:
             bpointMargin.validateBreakpoints()
 
+    def deleteAllBreakpoints(self):
+        """Deletes every breakpoint in this buffer."""
+        bpointMargin = self.getMargin("cdm_bpoint_margin")
+        if bpointMargin:
+            bpointMargin.deleteAllBreakpoints()
+
     def isPythonBuffer(self):
         """True if it is a python buffer"""
         return isPythonMime(self.mime)
@@ -932,6 +1143,8 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
 
         self.__completer.activated.disconnect(self.insertCompletion)
         self.__completer.deleteLater()
+        self.__jediDriver.shutdown()
+        self.__languageLookup.shutdown()
 
         self.__calltipTimer.timeout.disconnect(self.__onCalltipTimer)
         self.__calltipTimer.deleteLater()
@@ -953,6 +1166,91 @@ class TextEditor(QutepartWrapper, EditorContextMenuMixin):
         self.hideCompleter()
         if hasattr(self._parent, "resizeBars"):
             self._parent.resizeBars()
+
+    def __onJediFinished(self, generation, kind, result):
+        """Apply a finished Jedi worker result on the GUI thread."""
+        if generation != self.__jediDriver.generation():
+            return
+        if kind == "complete":
+            words = list(result or [])
+            self.__jediCachePrefix = self.__completionPrefix
+            self.__jediCacheWords = words
+            self.__applyCompletionWords(words)
+            return
+        if kind == "definitions":
+            self.__applyDefinitions(list(result or []))
+            return
+        if kind == "occurrences":
+            self.__apply_python_occurrences(list(result or []))
+            return
+        if kind == "signatures":
+            self.__applySignatures(list(result or []))
+
+    def __onJediFailed(self, generation, kind, message):
+        """Report a Jedi worker failure without blocking the GUI."""
+        if generation != self.__jediDriver.generation():
+            return
+        logging.error("jedi worker failed (%s): %s", kind, message)
+        if kind == "complete":
+            self.__applyCompletionWords(list(getEditorTags(self)))
+            return
+        if kind == "occurrences":
+            GlobalData().mainWindow.showStatusBarMessage("No occurences found")
+
+    def __applyDefinitions(self, definitions):
+        """Show or jump to Jedi definition records."""
+        mode = self.__jediDefinitionMode
+        self.__jediDefinitionMode = None
+        if mode == "help":
+            parts = []
+            for definition in definitions:
+                header = "Type: " + definition[3]
+                if definition[5]:
+                    header += "\nModule: " + definition[5]
+                parts.append(header + "\n\n" + definition[4])
+            if parts:
+                QToolTip.showText(
+                    self.mapToGlobal(self.cursorRect().bottomLeft()), "<pre>" + "\n\n".join(parts) + "</pre>"
+                )
+            else:
+                GlobalData().mainWindow.showStatusBarMessage("Definition is not found")
+            return
+        if definitions:
+            if len(definitions) == 1:
+                GlobalData().mainWindow.openFile(definitions[0][0], definitions[0][1], definitions[0][2] + 1)
+            else:
+                if hasattr(self._parent, "importsBar"):
+                    self._parent.importsBar.showDefinitions(definitions)
+        else:
+            GlobalData().mainWindow.showStatusBarMessage("Definition is not found")
+
+    def __applySignatures(self, signatures):
+        """Show or refresh a calltip from serialized Jedi signatures."""
+        if self.__jediDefinitionMode == "calltip-update":
+            self.__jediDefinitionMode = None
+            if not signatures or self.__calltip is None:
+                self.__resetCalltip()
+                return
+            line = signatures[0]["bracket_start"][0]
+            column = signatures[0]["bracket_start"][1]
+            callPosition = self.mapToAbsPosition(line - 1, column)
+            if callPosition != self.__callPosition:
+                self.__resetCalltip()
+            else:
+                self.__calltip.highlightParameter(signatures[0]["index"])
+            return
+
+        if not signatures:
+            if self.__jediCalltipShowMessage:
+                GlobalData().mainWindow.showStatusBarMessage("No calltip found")
+            return
+
+        calltip = signatures[0]["name"] + "(" + ", ".join(signatures[0]["params"]) + ")"
+        self.__calltip = Calltip(self)
+        self.__calltip.showCalltip(calltip, signatures[0]["index"])
+        line = signatures[0]["bracket_start"][0]
+        column = signatures[0]["bracket_start"][1]
+        self.__callPosition = self.mapToAbsPosition(line - 1, column)
 
     def getFileName(self):
         """Provides the currently edited file name"""

@@ -37,9 +37,10 @@ When the cache root contains `binding.json`:
 
 | Action | Behaviour |
 | ------ | --------- |
-| **Save** | Uploads the file to the remote path (remote is source of truth) |
-| **Run** | Uploads the script and runs `python3 <remote-script>` over SSH; output goes to Log / redirected IO |
-| **Debug / Profile** | Refused with a clear message (full remote IDE debug is not implemented yet) |
+| **Save** | Writes locally, then **async** SFTP upload. Local save ≠ remote sync (`SYNCING`→`SYNCED`/`SYNC_FAILED`). Cancelable; timeout via `CDM_SSH_TIMEOUT_SEC` |
+| **Run** | **Async** upload + `python3 <remote-script>` over SSH; cancel/timeout; output capped (`CDM_SSH_MAX_OUTPUT_BYTES`, default 2 MiB); output → Log / redirected IO |
+| **Debug** | Remote IDE session (R198): reverse SSH tunnel + `client_cdm_dbg` on the host; stop-at-first-line / continue use the same IDE debugger UI; paths map to the local cache |
+| **Profile** | Remote `cProfile` (R199): async job with cancel/timeout; stats file downloaded locally and opened in the profile report UI |
 
 ## Auth and profiles
 
@@ -52,10 +53,11 @@ Host profiles (no secrets): `~/.codimension3/ssh_hosts.json`.
 
 ## Download size
 
-By default the **entire** remote project tree is downloaded (no file/byte cap).
-Optional safety stops: env `CDM_SSH_MAX_FILES` / `CDM_SSH_MAX_BYTES`, or API
-kwargs (see technology doc). Skipped dirs include `.git`, `__pycache__`,
-`.venv`, `venv`, `node_modules`.
+Default safety caps: **50 000 files** / **512 MiB** (R185). Override with env
+`CDM_SSH_MAX_FILES` / `CDM_SSH_MAX_BYTES`, or API kwargs (`0` = unlimited).
+Remote **symlinks are refused**; download uses staging + atomic swap so a
+failed sync keeps the previous local cache. Skipped dirs include `.git`,
+`__pycache__`, `.venv`, `venv`, `node_modules`.
 
 ## Tips
 

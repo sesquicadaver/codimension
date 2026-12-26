@@ -48,6 +48,28 @@ from .qt import (
     QVBoxLayout,
 )
 
+INTERPRETER_PROBE_CODE = "from __future__ import print_function; import sys; print(sys.version_info.major)"
+
+
+def probe_python3_interpreter(path: str):
+    """Run ``path -c`` without a shell and require Python series 3.
+
+    Returns ``True`` on success or an error string. Missing paths and
+    non-files are rejected before any process is started.
+    """
+    if not path:
+        return "No executable specified"
+    if not os.path.isfile(path):
+        return "Error checking the provided interpreter"
+    try:
+        output = checkOutput([path, "-c", INTERPRETER_PROBE_CODE], useShell=False, timeout=5)
+        output = output.strip()
+        if output != "3":
+            return "Only python series 3 is supported (provided: series " + output + ")"
+    except Exception:
+        return "Error checking the provided interpreter"
+    return True
+
 
 class EnvVarDialog(QDialog):
     """Single environment variable add/edit dialog"""
@@ -605,16 +627,9 @@ class RunDialog(QDialog):
         if self.__inheritedInterpreterRButton.isChecked():
             return True
         path = self.__intEdit.text().strip()
-        if not path:
-            return "No executable specified"
-        try:
-            code = "from __future__ import print_function; import sys; print(sys.version_info.major)"
-            output = checkOutput(path + ' -c "' + code + '"', useShell=True)
-            output = output.strip()
-            if output != "3":
-                return "Only python series 3 is supported (provided: series " + output + ")"
-        except Exception:
-            return "Error checking the provided interpreter"
+        result = probe_python3_interpreter(path)
+        if result is not True:
+            return result
 
     def __ioOK(self):
         """Checks if the IO is correct"""

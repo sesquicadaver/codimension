@@ -321,6 +321,73 @@ def check_bilingual_and_audit(root: Path) -> list[str]:
     return errors
 
 
+_STALE_SSH_DEBUG_CLAIMS = (
+    "SSH debug deferred",
+    "IDE debug deferred",
+    "debug по SSH ще немає",
+)
+_STALE_SSH_DEBUG_FILES = (
+    "NOTES.md",
+    "NOTES.en.md",
+    "FORK.md",
+    "FORK.en.md",
+    "README.md",
+    "README.en.md",
+)
+
+
+_ROADMAP_TIP = "master@98c15088"
+_STALE_FORK_R180 = (
+    "Deferred: R180–R182",
+    "Відкладено: R180–R182",
+)
+
+
+def check_roadmap_tip_and_fork(root: Path) -> list[str]:
+    """Fail when ROADMAP tip is stale or FORK still defers completed R180–R182."""
+    errors: list[str] = []
+    for rel in ("ROADMAP.md", "ROADMAP.uk.md"):
+        path = root / rel
+        if not path.is_file():
+            errors.append(f"missing required doc: {rel}")
+            continue
+        text = path.read_text(encoding="utf-8")
+        if _ROADMAP_TIP not in text:
+            errors.append(f"{rel}: missing current tip {_ROADMAP_TIP}")
+        tip_line = ""
+        for line in text.splitlines():
+            if "master@" in line and ("tip" in line.lower() or "синхронізація" in line or "docs sync" in line):
+                tip_line = line
+                break
+        if tip_line and _ROADMAP_TIP not in tip_line:
+            errors.append(f"{rel}: stale docs tip (expected {_ROADMAP_TIP})")
+    for rel in ("FORK.md", "FORK.en.md"):
+        path = root / rel
+        if not path.is_file():
+            errors.append(f"missing required doc: {rel}")
+            continue
+        text = path.read_text(encoding="utf-8")
+        for claim in _STALE_FORK_R180:
+            if claim in text:
+                errors.append(f"{rel}: stale deferred claim {claim!r}")
+    return errors
+
+
+def check_stale_ssh_debug_claims(root: Path) -> list[str]:
+    """Fail when service docs still say SSH IDE debug is deferred."""
+    errors: list[str] = []
+    for rel in _STALE_SSH_DEBUG_FILES:
+        path = root / rel
+        if not path.is_file():
+            errors.append(f"missing required doc: {rel}")
+            continue
+        text = path.read_text(encoding="utf-8")
+        for claim in _STALE_SSH_DEBUG_CLAIMS:
+            if claim in text:
+                errors.append(f"{rel}: stale SSH debug claim {claim!r}")
+    return errors
+
+
 def check_invariants(root: Path) -> list[str]:
     """Version presence and forbidden marketing in root READMEs."""
     errors: list[str] = []
@@ -354,7 +421,12 @@ def main() -> int:
     root = args.root.resolve()
     files = iter_markdown_files(root)
     errors = (
-        check_links(root, files) + check_invariants(root) + check_python_matrix(root) + check_bilingual_and_audit(root)
+        check_links(root, files)
+        + check_invariants(root)
+        + check_python_matrix(root)
+        + check_bilingual_and_audit(root)
+        + check_stale_ssh_debug_claims(root)
+        + check_roadmap_tip_and_fork(root)
     )
     if errors:
         print(f"docs check failed ({len(errors)}):", file=sys.stderr)

@@ -187,8 +187,8 @@ class CellElement:
         raise Exception("render() is not implemented for " + kindToString(self.kind))
 
     def drawBadges(self, scene):
-        """Draws the badges raw"""
-        self.drawBadges(scene, self.canvas.settings, self.baseX, self.baseY, self.minWidth)
+        """Draw the above-badge row for this item."""
+        self.aboveBadges.draw(scene, self.canvas.settings, self.baseX, self.baseY, self.minWidth)
 
     def draw(self, scene, baseX, baseY):
         """Draws the element on the real canvas. Should respect settings."""

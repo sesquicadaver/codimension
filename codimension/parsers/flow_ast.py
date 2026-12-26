@@ -64,11 +64,6 @@ VERSION = "2.5.0-ast"
 CML_VERSION = "1.0"
 
 
-def _abs_pos(source: str, lineno: int, col_offset: int) -> int:
-    """Compute 0-based absolute character position (UTF-8-aware)."""
-    return SourceIndex.build(source).abs_char_pos(lineno, col_offset)
-
-
 def _pos(node: ast.AST, source: str, index: SourceIndex | None = None) -> tuple[int, int, int, int, int, int]:
     """Return (begin, end, beginLine, endLine, beginPos, endPos) — exclusive end."""
     idx = index if index is not None else SourceIndex.build(source)
@@ -522,11 +517,13 @@ _KIND_NAMES = {
 
 
 class _DocstringFrag:
-    """Docstring fragment compatible with cdmflowparser / flow UI.
+    """Docstring fragment compatible with cdmcfparser / flow UI expectations.
 
-    Flow UI (``scopeitems``, ``auxitems``, mouse navigation) expects span
-    fields (``beginLine``, ``body``, …) like other fragments. CML validation
-    also reads ``leadingCMLComments`` / ``sideCMLComments`` (empty for AST).
+    CML validation expects leadingCMLComments and sideCMLComments;
+    flow_ast docstrings have none, so these are empty lists.
+
+    Flow UI also needs ``body`` / ``beginLine`` / ``end`` spans for scroll
+    restore and selection (hide comments/docstrings).
     """
 
     def __init__(self, text: str | None, body: _Body | None = None) -> None:
@@ -538,8 +535,6 @@ class _DocstringFrag:
         if body is None:
             body = _Body(0, 0, 1, 1, 1, 1)
         self.body = body
-        # Mirror body spans — UI reads both ``docstring.beginLine`` and
-        # ``docstring.body.beginLine``.
         self.begin = body.begin
         self.end = body.end
         self.beginLine = body.beginLine
@@ -585,7 +580,7 @@ class _FlowBuilder(ast.NodeVisitor):
     def _extract_module_docstring(self, node: ast.Module) -> None:
         """Extract module docstring from first Expr(Constant(str))."""
         doc = ast.get_docstring(node)
-        body = list(getattr(node, "body", []) or [])
+        body = list(node.body)
         if doc and body and self._is_docstring_stmt(body[0]):
             self.control_flow.docstring = _DocstringFrag(doc, self._make_body(body[0]))
 

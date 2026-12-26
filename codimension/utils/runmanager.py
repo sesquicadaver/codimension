@@ -71,6 +71,7 @@ from .settings import CLEAR_AND_REUSE, NO_REUSE, Settings
 IDE_DEBUG = False
 HANDSHAKE_TIMEOUT = 15
 CONNECTION_TIMEOUT = 3000
+KILL_ALL_TIMEOUT_SEC = 5.0
 
 STATE_PROLOGUE = 0
 STATE_RUNNING = 1
@@ -132,7 +133,7 @@ class RemoteProcessWrapper(QObject):
             self.profileWaitDeadline = time.time() + PROFILE_COMPLETION_TIMEOUT_SEC
         cmd, environment, use_shell = getCwdCmdEnv(self.kind, self.path, params, self.__serverPort, self.procuuid)
 
-        self.__proc = Popen(
+        self.__proc = Popen(  # nosec B602
             cmd,
             shell=use_shell,
             cwd=getWorkingDir(self.path, params),
@@ -558,10 +559,38 @@ class RunManager(QObject):
             logging.error(str(exc))
 
     def debug(self, path, needDialog):
-        """Debugs the given script regardless if it is redirected"""
+        """Debugs the given script regardless if it is redirected."""
         if needDialog:
             if not self.__updateParameters(path, DEBUG):
                 return
+
+        from utils.ssh_ide_debug import start_ssh_ide_debug_session
+        from utils.ssh_project_runtime import get_loaded_project_binding, is_under_binding
+
+        binding = get_loaded_project_binding()
+        if binding is not None and is_under_binding(binding, path):
+            remoteProc = self.__prepareRemoteProcess(path, DEBUG)
+            self.sigDebugSessionPrologueStarted.emit(
+                remoteProc.procWrapper, path, getRunParameters(path), Settings().getDebuggerSettings()
+            )
+            try:
+                # Do not Popen locally — remote client connects via reverse tunnel.
+                start_ssh_ide_debug_session(
+                    binding,
+                    path,
+                    remoteProc.procWrapper,
+                    self.__tcpServer.serverPort(),
+                )
+                if not remoteProc.procWrapper.redirected:
+                    self.__newConnectionTimer.setObjectName(remoteProc.procWrapper.procuuid)
+                    self.__newConnectionTimer.start(CONNECTION_TIMEOUT)
+                    remoteProc.procWrapper.startTime = datetime.now()
+                    if not self.__waitTimer.isActive():
+                        self.__waitTimer.start(1000)
+            except Exception as exc:
+                self.__onProcessFinished(remoteProc.procWrapper.procuuid, FAILED_TO_START)
+                logging.error(str(exc))
+            return
 
         from utils.ssh_project_runtime import try_handle_ide_run
 
@@ -588,8 +617,12 @@ class RunManager(QObject):
             self.__onProcessFinished(remoteProc.procWrapper.procuuid, FAILED_TO_START)
             logging.error(str(exc))
 
-    def killAll(self):
-        """Kills all the processes if needed"""
+    def killAll(self, timeout_sec=KILL_ALL_TIMEOUT_SEC):
+        """Kill redirected processes and wait with a deadline.
+
+        After ``timeout_sec`` remaining wrappers are stopped again so IDE
+        close cannot hang forever.
+        """
         index = len(self.__processes) - 1
         while index >= 0:
             item = self.__processes[index]
@@ -597,12 +630,24 @@ class RunManager(QObject):
                 item.procWrapper.stop()
             index -= 1
 
-        # Wait till all the processes stopped
+        deadline = time.monotonic() + max(0.0, float(timeout_sec))
         count = self.__getDetachedCount()
-        while count > 0:
+        while count > 0 and time.monotonic() < deadline:
             time.sleep(0.01)
             QApplication.processEvents()
             count = self.__getDetachedCount()
+
+        if count > 0:
+            logging.error("killAll timed out with %s redirected process(es) still running", count)
+            index = len(self.__processes) - 1
+            while index >= 0:
+                item = self.__processes[index]
+                if item.procWrapper.redirected:
+                    try:
+                        item.procWrapper.stop()
+                    except Exception:
+                        logging.exception("Forced stop failed during killAll")
+                index -= 1
 
     def __getDetachedCount(self):
         """Return the number of detached processes still running"""
@@ -800,7 +845,11 @@ class RunManager(QObject):
                 else:
                     if time.time() - startTime > HANDSHAKE_TIMEOUT:
                         # Waited too long
-                        item.widget.appendIDEMessage("Timeout: the process did not start; killing the process.")
+                        timeout_msg = "Timeout: the process did not start; killing the process."
+                        if item.widget is not None:
+                            item.widget.appendIDEMessage(timeout_msg)
+                        else:
+                            logging.error(timeout_msg)
                         item.procWrapper.stop()
                     else:
                         needNewTimer = True

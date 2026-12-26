@@ -1,7 +1,516 @@
-2026 Aug 17
+2026 Dec 26
 
-* flow_ast ``_DocstringFrag`` now carries ``beginLine``/``body`` spans so Flow
-  hide-decorators / scroll restore does not crash (``AttributeError: beginLine``)
+* PR #103: rebase onto current master; keep ``_DocstringFrag`` spans already
+  on master; ``scopeitems`` reads docstring line/abs ranges without crashing
+  when a frag lacks ``beginLine``; ``_DocstringFrag.sideComment`` is present
+  for Flow UI; unit coverage in ``tests/test_flow_ast.py`` and
+  ``tests/test_scopeitems_docstring_spans.py``
+
+2026 Dec 25
+
+* H1: GitHub REST follows redirects only on ``api.github.com`` and does
+  not forward the PAT to another host
+* H2: pixmap tab context menu iterates plugin menus with ``dict.items``
+* H3: clearing the outline selection disables Find where used instead of
+  reading ``None.itemType``
+* H4: watchpoint edit and enable emit ``sigDataAboutToBeChanged``
+* H5: Close and delete calls ``TextEditor.deleteAllBreakpoints``; the
+  margin measures qutepart ``lines`` with ``len``
+* H6: profile callers/callees menu reads ``QAction.data()`` as a Python
+  object
+* H7: Find Name without a project reads the editor ``text`` property
+* M1: download and web-cache re-check every redirect hop and refuse a
+  public-to-private host change
+* M2: interpreter probe passes a 5 s timeout into ``checkOutput``
+* M3: Git plugin GUI commands run off the GUI thread
+* M4: SSH project dialog connect/open/create run off the GUI thread
+* M5: SSH staging ``0`` restores the default file and byte caps
+* M6: ROADMAP tip is ``master@98c15088``; FORK no longer defers R180–R182
+* M7: Jedi drivers do not wait 200 ms on the GUI for the previous thread
+* M8: Jedi workers use a GUI-captured project environment snapshot
+* M9: ruff format-on-save uses the QProcess driver instead of
+  ``subprocess.run`` on the GUI
+* M10: MCP CFG and taint read ``session.sources`` before disk
+* M11: update check and verified download run off the GUI thread
+* M12: pylint uses the project tool host; rcfile generation has a timeout
+* M13: remote debug remaps filenames on the remaining protocol messages
+* M14: call-trace double-click ignores a column that fails the regex
+* M15: vulture analysis has a timeout, stdout cap, and runs off the GUI
+* M16: PlantUML subprocess and thread wait have deadlines
+* M17: import-diagram Graphviz ``checkOutput`` has a 30 s timeout
+* M18: debug prologue timeout does not touch a missing ``widget``
+* M19: dependency overlay parses the project graph off the GUI thread
+* M20: kubectl transport sets a timeout on ``subprocess.run``
+* L1: ``checkOutput`` refuses ``shell=True`` and requires an argv list
+* L2: ``getCompiledfileBinary`` checks the ``.pyc`` path and caps the read
+* L3: import-diagram participant parse runs on a worker thread
+* L4: leftover product ``print`` calls are removed
+* L5: outline ``ClassMethodScope`` iterates the current class methods
+* L6: ``CellElement.drawBadges`` draws the badge row
+* L7: debugger ``QUrl`` dump omits the password
+* L8: debugger name filters compile as globs
+* L9: ``scripts/check.sh`` matches the CI ruff and mypy scope
+* L10: constraints check errors name the constraints gate
+* L11: hidden flow-text tooltips HTML-escape the source
+* L12: import-diagram Graphviz labels escape quotes
+* L13: CML validation walks ``except*`` and ``match`` branches
+* L14: git analytics has a timeout and a Git plugin report action
+* L15: venv create and pip install helpers set subprocess timeouts
+* L17: TODO-panel ``scan_project`` caps files and time and surfaces errors
+* CI-01: disassembly tests accept ``RETURN_CONST``; wrapt import skips when
+  wrapt is absent; test and coverage jobs install Graphviz
+
+2026 Dec 20
+
+* C1: Qt plugin path falls back to ``realpath(PyQt5.__file__/Qt5/plugins)``
+  when ``QLibraryInfo`` returns a missing or garbled directory (non-ASCII
+  venv prefix); pytest ``conftest`` bootstraps plugins before ``QApplication``
+* H1: debugger variables browser decodes string ``repr`` with
+  ``ast.literal_eval`` and never ``eval``s protocol text in the IDE process
+* H2: Run Parameters interpreter probe uses argv ``[path, '-c', code]``
+  with ``shell=False`` and rejects missing or non-file paths
+* H3: editor Download and show allows only http/https, uses a per-request
+  timeout and byte cap, and fetches off the GUI thread
+* H4: brief/flow token index precomputes absolute token starts and finds
+  suite headers by binary search instead of rescanning with ``line_text``
+* H5: Jedi complete, signatures, and definitions run on a debounced worker
+  thread; the editor shows the previous prefix cache until the worker returns
+* M7: ``RunManager.killAll`` waits with a deadline and force-stops leftovers
+  so IDE close cannot hang on a stuck redirected process
+* M6: unhandled-exception dialog HTML-escapes the log path and stack trace
+  and closes the truncated ``<pre>`` block
+* M4: markdown web-resource cache allows only http/https, reads with the H3
+  timeout and byte cap, waits for retriever threads with a deadline, and
+  registers those threads in ``BackgroundTaskRegistry``
+* M5: GitHub API reads success and HTTPError bodies in chunks with a hard
+  cap and returns an error instead of parsing a truncated JSON document
+* M2: TODO directory scan skips venv, VCS, and cache trees and stops at a
+  file-count and wall-time cap
+* M3: TODO scan worker emits ``sigFailed`` on exceptions and schedules
+  ``deleteLater`` for the worker and thread after completion
+* M8: flow UI reads ``controlFlowInfoCache`` for an unmodified on-disk file
+  and keeps memory parse for a dirty buffer
+* M10: brief and control-flow caches evict the least recently used entry
+  after 256 paths; project invalidation still clears both caches
+* M9: Docker e2e skips when ``python:3.12-slim`` is missing and ``docker pull``
+  fails; argv contract tests stay unchanged
+* M11: MCP ``CDM_MCP_MAX_*=0`` is treated as the default budget and no longer
+  lifts walker caps
+* M12: CI Bandit gate is medium (`-ll`); reviewed debuggee/k8s/SSH findings
+  use targeted ``# nosec``; smoke keeps ``CDM_SMOKE_HARD_EXIT=1``
+* M13: disassembly opens ``.pyc`` with ``with`` and refuses ``marshal.load``
+  for files outside the IDE temp directory, settings, project, or source dir
+* M1: NOTES/FORK document SSH Debug and Profile; ``check_docs.py`` rejects
+  stale “SSH debug deferred” claims; ROADMAP tip is ``master@7a956464``
+* M14: bundled pylint is 4.1.5 with astroid 4; ``.pylintrc`` matches pylint 4;
+  the inspect shim stays for a leftover wrapt 1.12
+* L1: unused ``_abs_pos`` helpers removed from ``brief_ast`` and ``flow_ast``
+* L6: MCP ``get_symbols`` filters by file/kind while iterating the index
+  and keeps the existing response cap
+* L3: k8s profile uses a unique outfile under the job workspace instead of
+  the shared ``/tmp/codimension-profile.out``
+* L4: disassembly walks code objects by identity and prints each nested
+  object once, so two methods with the same short name both appear
+* L5: ``fileutils`` loads Qt image formats on the first image query, not
+  at import
+* Language definition and references run on a worker thread; the editor
+  does not set WaitCursor for that language-server call
+* Import-diagram Graphviz layout runs off the GUI thread; the graphics
+  scene is still built on the GUI thread
+* Import-diagram participant parse no longer calls ``processEvents``; each
+  file is parsed on the next event-loop turn so import resolution stays on
+  the GUI thread without re-entering the dialog
+* Python Jedi occurrences run on the Jedi worker; the editor does not set
+  WaitCursor for that lookup
+* Import-diagram directory and project participant scans run off the GUI
+  thread and keep the same Python file set and order
+* Browser Find where used runs the disk Jedi lookup on a worker; the main
+  window does not set WaitCursor for that call
+* Occurrences ``searchAgain`` runs the disk Jedi lookup on a worker; redo
+  does not call Jedi on the GUI thread
+* Pytest collection restores ``utils`` after importutils/occurrences stubs so
+  later modules can import the real IDE packages
+* Lint-driver tests restore ``ui`` / ``utils`` / ``cdmplugins`` stubs after
+  each test; markdown and binfiles tests restore ``utils`` stubs after load;
+  channel-promotion stub purge also drops orphaned ``utils.*`` modules;
+  the disk-cache reload test bumps ``mtime_ns`` when a same-size rewrite
+  leaves it unchanged
+
+2026 Sep 25
+
+* Fix: import diagram graphviz labels coerce ``ImportWhat`` to ``.name``
+  (``import_label_text`` / ``join_connection_labels``) so building the
+  imports graph no longer raises ``can only concatenate str (not
+  "ImportWhat") to str`` when connection labels are shown
+* R281: import resolution prefers project paths / PathFinder over IDE
+  ``utils``/``core`` shadowing; nested dirs no longer hide top-level packages;
+  ``third_party/*/src`` auto-added; pip hints skip in-tree package names
+* R280: drop legacy PyPI ``cdmgcplugin`` / ``cdmsysinfoplugin`` — their
+  ``.cdmp`` lack ``[Codimension]`` so R225 correctly refuse import; IDE GC is
+  built-in (``ui.garbagecollector``)
+* R279: Qt platform plugins bootstrap — ``run_codimension.sh`` sets
+  ``QT_PLUGIN_PATH`` to PyQt5 ``Qt5/plugins`` and unsets empty
+  ``QT_QPA_PLATFORM_PLUGIN_PATH``; ``ui.qt_bootstrap.ensure_qt_platform_plugins``
+  restores library paths before ``QApplication`` (fixes ``xcb`` in ``""``)
+
+2026 Sep 24
+
+* R278: skip ``try``/``except ImportError`` imports (e.g. ``native``) in
+  Generate requirements and Update VENV so pip is not asked for non-PyPI
+  optional extensions
+* R277: skip packaging artifact trees (``build/``, ``dist/``, ``*.egg-info``, …)
+  in project scan and import-diagram participants so setuptools mirrors do not
+  duplicate every ModuleOfInterest node
+* R276: pylint subprocess applies ``inspect_compat`` before wrapt import
+  (``pylint_python_argv`` / ``python -c``); bare ``-m pylint`` still fails on
+  Py3.11+ by design
+* R275: VCS bounded shutdown — ``stopThread(timeout_ms)`` + degraded report;
+  register VCS with ``BackgroundTaskRegistry`` (re-audit P2-05 @ fdb29cad)
+* R274: lifecycle stress suite — AI/scan close+GC paths; CI smoke defaults to
+  normal interpreter exit (``CDM_SMOKE_HARD_EXIT=1`` escape only) (re-audit
+  P2-03 @ fdb29cad)
+* R273: native crash telemetry — ``faulthandler.enable`` into
+  ``SETTINGS_DIR/native_crashes.log`` plus ``crash_context.txt`` breadcrumbs
+  (commit/Python/Qt/PID/threads/registry/lifecycle) (re-audit @ fdb29cad)
+* R272: exception containment — once the main window is up, recoverable
+  uncaught callback exceptions are logged/shown without ``application.exit(1)``;
+  ``UnrecoverableError`` / MemoryError / pre-GUI failures stay fatal (re-audit
+  P1-03 @ fdb29cad)
+* R271: ``BackgroundTaskRegistry`` — MainWindow ``closeEvent`` cancels then
+  waits for registered AI + project-scan probes before forced ``gc.collect``
+  (re-audit P2-01/P2-02 @ fdb29cad)
+* R270: project scan ownership — cancel join timeout retires the live
+  ``QThread`` (detach parent + keep until ``finished``); new scans coalesce
+  instead of walking in parallel with retired workers; ``waitForScans`` hook
+  for shutdown (re-audit P1-02 @ fdb29cad)
+* R269: AI deterministic QThread lifecycle — worker/thread ``deleteLater``;
+  ``AiTaskDriver.shutdown`` (cancel→quit→wait); MainWindow close refuses
+  teardown while AI threads are still live (re-audit P1-01/P2-04 @ fdb29cad)
+* Queue seed: re-audit ``codi-last.md`` @ master@fdb29cad → ROADMAP
+  **R269–R275** (AI lifecycle; project scan ownership; shutdown barrier;
+  exception containment; crash telemetry; lifecycle stress; VCS bounded wait)
+
+2026 Sep 09
+
+* R268: AI explicit kwargs fail-closed — ``load_ai_budget_limits`` /
+  ``load_ai_job_contract`` validate ``max_tokens`` / cost floats /
+  ``deadline_sec`` like env parsers (``NaN`` / negative / ``bool`` →
+  ``AiBudgetConfigError``) (re-audit P2-05 @ f44c8dc4)
+* R267: multi-exit taint environments — ``ExitKind→env`` maps bubble through
+  statement lists; ``finally`` runs per reaching edge; nested loops no longer
+  clear outer break/continue via a shared collector flag (re-audit P2-04 @
+  f44c8dc4)
+* R266: LSP worker/payload hardening — reader/stderr bind immutable
+  ``(proc, transport_generation)``; reader EOF/framing invalidates transport
+  and forces restart; ``try_parse_lsp_range`` maps malformed server ranges to
+  ``UNRESOLVED`` (re-audit P2-02/P2-03 @ f44c8dc4)
+* R265: full project lifecycle transaction — detach/unload/load/attach share
+  one rollback; unload-phase failures reattach previous; no-previous failures
+  abandon partial load (re-audit P2-01 @ f44c8dc4)
+* R264: plugin package identity — fd-relative ``listdir``/``lstat``/``openat``
+  walk; symlink files *and* directories fail-closed (re-audit P1-04 @ f44c8dc4)
+* Autopilot queue: ``.autopilot`` deprecated; canonical source is
+  ``TODO_FIXME.md`` / ROADMAP only (``/autopilot``)
+* R263: DocumentStore canonical URI identity — ``localhost`` / percent /
+  realpath aliases share one key; ``DISK`` never replaces ``OPEN_BUFFER``
+  (re-audit P1-03 @ f44c8dc4)
+* R262: generation-pinned LSP notifications — ``notify(..., expect_generation)``;
+  mid-sync restart clears ``_opened`` and re-``didOpen`` (never ``didChange``
+  on a virgin generation) (re-audit P1-02 @ f44c8dc4)
+* R261: SSH replace state machine — intent phase before dest→backup; atomic
+  marker publish; recovery never deletes sole valid copy; remote lock file;
+  sibling-path marker validation; fault-injection checkpoints
+  (re-audit P1-01 @ f44c8dc4)
+* Queue seed: re-audit ``codi-last.md`` @ master@f44c8dc4 → ROADMAP
+  **R261–R268** (SSH replace state machine; generation-pinned LSP notify;
+  DocumentStore canonical identity; plugin fd-relative walk; full project
+  lifecycle transaction; LSP worker/payload; multi-exit taint; runtime
+  invariants / CI precision). Wave R252–R260 residual defects tracked as
+  P1-01…04 / P2-01…05.
+* R260: reliability test wave — LSP write/notify barriers, SSH replace crash
+  phases (staged/committed/finalize), oversized plugin deny, lifecycle
+  create rollback; CI coverage gate now scopes core/infra/app/plugins/utils/
+  mcp_backend at ``--cov-fail-under=65`` (was diluted 30% whole-package)
+  (re-audit P2-07 @ eaa3dfee)
+* R259: AI validation hardening — audit evidence must lie in declared
+  ``begin_line``..``end_line`` (positive coords); budget float parsers and
+  dataclasses reject ``NaN``/``±Inf`` (re-audit P2-05/P2-06 @ eaa3dfee)
+* R258: taint terminal-edge lattice — ``ExitKind`` / ``BranchResult``; may-taint
+  join only NORMAL arms (``return`` / ``break`` / ``continue`` / ``raise``
+  excluded); loop else uses iteration-boundary head; break skips else
+  (re-audit P2-04 @ eaa3dfee)
+* R257: transactional project switch — pre-validate ``.cdm3`` target before
+  unload; restore previous project on load/create/after_load failure
+  (re-audit P2-03 @ eaa3dfee)
+* R256: LSP pending rollback on encode/write failure; ``file_uri_to_path``
+  rejects embedded NUL; direct document loader never retries without
+  ``O_NOFOLLOW`` (re-audit P2-01/P2-02 @ eaa3dfee)
+* R255: durable SSH replace — UUID staging/backup, per-dest lock, phase
+  marker + orphan recovery, classified ``posix_rename`` (no blind fallback
+  on ambiguous I/O) (re-audit P1-04 @ eaa3dfee)
+* R254: plugin package identity fail-closed — ``PluginFileIdentity.valid``;
+  oversized/unreadable members and walk budgets (files/entries/depth/bytes)
+  deny import; bounded ``.cdmp``/source reads (re-audit P1-03 @ eaa3dfee)
+* R253: LSP semantic ``didOpen``/``didChange`` + ``request`` share one
+  handshake generation — ``expect_generation`` refuses post-restart writes;
+  provider retries sync before the query (re-audit P1-02 @ eaa3dfee)
+* R252: LSP application ``request`` / ``notify`` take an initialized
+  transport lease — ``ensure_alive`` + handshake + pending bind/write under
+  ``_lifecycle_lock``; lease carries ``initialized_generation`` (re-audit
+  P1-01 @ eaa3dfee)
+* Queue seed: re-audit ``codi-last.md`` @ master@eaa3dfee → ROADMAP
+  **R252–R260** (LSP handshake lease, generation-atomic doc request,
+  fail-closed plugin identity, durable SSH replace, URI/pending residual,
+  transactional switch, taint lattice, AI validation, reliability tests)
+
+2026 Sep 08
+
+* R251: residual P2 — AI findings source-bound to chunk; plugin package
+  ``.py`` identity + bounded digests; ``before_load`` before unload;
+  taint stops after return/break/continue; editor buffer sync uses signal
+  sender; ``WorkspaceTextEdit.is_applicable(version)``; LSP ``rootUri`` via
+  ``path_to_file_uri``; CI Bandit includes ``cdmplugins``, coverage floor 30
+  (re-audit P2-01…06 @ 645d655)
+* R250: pybind11 ``EXACT`` requires a Tree-sitter ``call_expression`` for
+  ``var.def("name", &native)`` — regex hits in comments/block comments stay
+  ``BRIDGE`` (re-audit P1-07 @ 645d655)
+* R249: AI provider ``max_output_tokens`` is ``min(token remainder, cost
+  remainder, contract cap)``; project analysis preflights that cap instead
+  of a fixed completion reserve (re-audit P1-06 @ 645d655)
+* R248: SSH Save atomic replace — prefer ``posix_rename``; fallback
+  backup/swap/rollback; ``FakeSftpSession.rename`` matches standard SFTP
+  (dest must not exist) (re-audit P1-05 @ 645d655)
+* R247: MCP walker applies ``max_entries`` while consuming ``scandir`` —
+  at most ``remaining + 1`` DirEntry objects before sort, so huge directories
+  are not fully materialized first (re-audit P1-04 @ 645d655)
+* R246: foreign URI boundary — UI rejects ``UNRESOLVED`` locations; core
+  ``file://`` parse percent-decodes for disk identity; workspace loader uses
+  preopened-root ``openat`` + ``O_NOFOLLOW|O_NONBLOCK`` and rejects FIFO/
+  symlink-escape (re-audit P1-03 @ 645d655)
+* R245: editor-owned monotonic document versions; semantic queries no longer
+  force ``version=0``; Save As migrates ``close(old_uri)→open(new_uri)``;
+  LSP remigrates on regressive versions (re-audit P1-02 @ 645d655)
+* R244: LSP transport lease — pending Future registration and stdin write
+  share one ``(proc, transport_generation)`` snapshot; server→client replies
+  target the reader's pipe; stale-generation notifications / capability /
+  applyEdit side effects never mutate the live process; spawn clears
+  dynamic registrations (re-audit P1-01 @ 645d655)
+* Queue seed: re-audit ``codi-last.md`` @ 645d655 (master@cf241873) → ROADMAP
+  **R244–R251** (LSP lease, editor versioning, URI boundary, MCP scandir,
+  SSH atomic replace, AI cost cap, pybind11 CST, residual P2)
+* R243: CI/release/docs hardening — Bandit high gate + coverage floor
+  (``--cov-fail-under=28``); SHA-pin Actions; publish ``environment: pypi``;
+  chunked/capped SSH upload with staging rename; risk confidence follows
+  custom weights; README drift fixed; LSP concurrent request stress
+  (re-audit P2-02…07 @ 45e33f6)
+* R242: polyglot editor integration — Python headless binds brief
+  ``SemanticProvider`` so ``supports(OUTLINE/DEFINITION/REFERENCES)`` matches
+  advertised caps; EditorsManager syncs open/change/close into workspace
+  ``DocumentStore``; goto-def / occurrences route through
+  ``LanguageController`` (jedi fallback for Python); ``path_to_file_uri``
+  uses ``Path.as_uri`` (re-audit P2-01 @ 45e33f6)
+* R241: AI job contract hard-enforces token/cost post-checks, fail-closed
+  env parsing, file/request/source/output/deadline caps, cooperative
+  cancel via ``AiTaskDriver.cancel``, provider ``max_tokens`` from remaining
+  budget, and audit findings that require project path + evidence in source
+  (re-audit P1-10 @ 45e33f6)
+* R240: FFI ``EXACT`` edges require edge-specific structural identity —
+  PyO3 ``add_function(wrap_pyfunction!(…))`` inside the owning
+  ``#[pymodule]``; CPython proofs keyed by method table + native; module
+  identity taken from the proof, not the first regex hit
+  (re-audit P1-06 @ 45e33f6)
+* R239: taint analysis is forward CFG worklist — single-pass statement lists
+  (no whole-list re-exec / sink-before-source FP); local loop body fixpoint;
+  ``try`` handlers join mid-body throw points; non-exhaustive ``match``
+  no-match fallthrough; loop ``else`` uses normal-termination state
+  (re-audit P1-07 @ 45e33f6)
+* R238: MCP walker uses ``scandir`` (name-sorted), entry/directory budgets,
+  fd-relative ``openat`` + ``O_NOFOLLOW``, and ``fstat`` inode/dev checks;
+  symlinks skipped to close TOCTOU path escape (re-audit P1-08 @ 45e33f6)
+* R237: AI HTTP transport re-validates every redirect hop and final
+  ``geturl()`` against the provider scheme/host allowlist (same model as
+  updater R222); host change / HTTPS downgrade deny-by-default
+  (re-audit P1-09 @ 45e33f6)
+* R236: ``ApplicationServices`` owns create/load/switch/unload; UI no longer
+  calls ``project.createNew`` directly; loading over an open project unloads
+  first so R230 language detach/attach always runs (re-audit P1-05 @ 45e33f6)
+* R235: workspace ``DocumentStore`` stays truthy when empty; open-buffer vs
+  disk provenance with mtime/size/inode invalidation; shared store on
+  ``LanguageServiceManager.attach_workspace``; ``WorkspaceTextEdit`` carries
+  ``expected_version`` / ``resolution_status`` (deny unresolved apply);
+  bounded ``file://`` loader (authority, realpath containment, size cap)
+  (re-audit P1-04 @ 45e33f6)
+* R234: ``LspProcess`` pending map uses ``_pending_lock`` and
+  ``(transport_generation, request_id)`` keys; atomic ``pop`` transfers
+  Future ownership; old readers only fail their generation; race tests
+  for timeout/shutdown/restart (re-audit P1-03 @ 45e33f6)
+* R233: ``LspProcess.ensure_initialized()`` atomically restarts a dead
+  subprocess, runs initialize handshake under the lifecycle lock, and
+  bumps process generation; ``request``/``notify`` never skip handshake;
+  ``LspSemanticProvider`` clears ``_opened`` on generation change
+  (re-audit P1-02 @ 45e33f6)
+* R232: re-validate ``.cdmp`` policy + on-disk file identity
+  (mtime/size/sha256) immediately before every ``loadPlugins()``,
+  including ``materializePlugin`` enable — deferred plugins cannot
+  bypass trust after mutation (re-audit P1-01 @ 45e33f6)
+* Queue seed: re-audit ``codi-last.md`` @ 45e33f6 (master@4ff0207b) → ROADMAP
+  **R232–R243** (plugin re-enable gate, LSP lifecycle/pending, DocumentStore,
+  project façade, AI redirect + hard budgets, MCP fd-safe walk, taint CFG,
+  FFI edge proof, polyglot editor, CI/docs)
+* R231: structured ``AiFinding`` model (severity/confidence/evidence/spans),
+  validated parse + dedupe + SARIF-like export; global token/cost budget
+  (``CDM_AI_MAX_TOKENS`` / ``CDM_AI_MAX_COST_USD``) gates ``ANALYZE_PROJECT``
+  beyond per-file truncation (re-audit P1-AI @ 8824ff3c)
+* R230: wire ``LanguageServiceManager`` into IDE workspace lifecycle
+  (``attach_workspace`` / ``detach_workspace`` on GlobalData project
+  load/unload; MainWindow ``LanguageController``); LSP binaries via
+  ``CDM_RUST_ANALYZER`` / ``CDM_CLANGD`` (re-audit P1-05 @ 8824ff3c)
+* R229: advertise only language capabilities backed by real
+  ``SemanticProvider`` APIs (no DIAGNOSTICS/COMPLETION/SEMANTIC_TOKENS);
+  bare rust/cpp services claim no semantic caps until a provider is bound
+  (re-audit P1-05 @ 8824ff3c)
+
+2026 Sep 06
+
+* R228: blank UUID in an external `.cdm3` edit after load is atomically restored to the loaded UUID (re-audit P1-09 @ 8824ff3c)
+* R227: taint covers ``posonlyargs`` and may-taint-joins branch envs (``if``/``try``/``match``) so a clean arm cannot erase taint from another (re-audit P1-08 @ 8824ff3c)
+* R226: FFI ``EXACT`` requires Tree-sitter CST registration proof (``STRUCTURAL_REGISTRATION``); regex co-location alone → ``BRIDGE`` (re-audit P1-06 @ 8824ff3c)
+* R225: third-party plugins require a complete ``[Codimension]`` block in
+  ``.cdmp`` (category/API/capabilities/min IDE/entrypoint); invalid or
+  missing → deny before import (re-audit P1-07 @ 8824ff3c). Smoke uses a
+  real IDE version; bundled ``.cdmp`` files carry ``[Codimension]``;
+  trusted-path checks tolerate ``cdmplugins`` stubs without ``__file__``.
+* R224: ``DocumentStore`` resolves foreign LSP URIs so definition /
+  references / rename decode real ``SourceSpan`` ranges (re-audit P1-04
+  @ 8824ff3c)
+* R223: MCP ``walk_workspace_sources`` applies depth/file/byte budgets
+  during traversal with declared-size pre-check and chunked reads
+  (re-audit P1-03 @ 8824ff3c)
+* R222: updater ``TrustedUpdateRedirectHandler`` re-validates every
+  redirect hop and final ``response.geturl()`` against the R215 trust
+  policy (re-audit P1-02 @ 8824ff3c)
+* R221: ``validate_binding`` requires ``local_root`` ==
+  ``remote_cache_dir(profile, remote_root)`` so crafted ``remote_root``
+  cannot retarget Save/Run/Debug under the same profile cache
+  (re-audit P1-01 @ 8824ff3c)
+* Queue seed: re-audit ``codi-last.md`` @ 8824ff3c → ROADMAP **R221–R231**
+  (SSH cache identity, updater redirects, MCP walker, LSP DocumentStore,
+  plugin fail-closed, FFI structural EXACT, taint lattice, blank UUID,
+  polyglot capabilities/lifecycle, AI findings)
+* R220: fail-closed plugin policy before import — static ``.cdmp`` /
+  AST category+IDE+capability gate in ``plugins.policy``; pre-import
+  name/version conflicts; incompatible plugins never execute module code
+  (audit P1-16)
+* R219: project external `.cdm3` reload shares ``__rebuildAfterPropertyChange``
+  with ``updateProperties`` (cache invalidate, rescan, watcher, optional venv
+  reattach); UUID/`userProjectDir` immutable mid-session; tree excludes trigger
+  rebuild (audit P1-15)
+* R218: AI docstring apply uses versioned ``DocstringTarget`` (file path,
+  document CRC version, qualname, source span, fingerprint); rejects stale
+  buffers / ambiguous bare names; same-line suite rewrite; mandatory
+  post-patch ``ast.parse`` (audit P1-13)
+* R217: FFI ``EXACT`` only with full registration chain (PyO3 wrap+pymodule;
+  pybind11 ``var.def``; CPython ``PyModuleDef.m_methods``→``PyInit``); else
+  ``BRIDGE``; ``.pyi`` name spans (audit P1-05)
+* R216: CFG loop ``else`` no longer bypassed by ``loop→join FALSE``; non-exhaustive
+  ``match`` gains ``match→join FALSE`` (audit P1-11)
+
+2026 Sep 05
+
+* R215: updater provenance — HTTPS/host/path policy for Releases API and
+  assets; response size budgets + streamed artifact download; version probe via
+  ``importlib.metadata`` (audit P1-10)
+* R214: MCP immutable workspace root (``--workspace`` / ``CDM_MCP_WORKSPACE``)
+  + file/byte/depth budgets; reject path escape (audit P1-09)
+* R213: validate ``binding.json`` against open project dir, remote-projects
+  cache, and saved host profile before enabling remote Save/Run (audit P1-07)
+* R212: SSH IDE Debug — reverse tunnel binds ``127.0.0.1`` only; remote→local
+  path remap uses ``normpath`` + ``commonpath``; exec poll sleeps and honours
+  cancel (audit P1-08)
+* R211: SSH host-key pin checked inside ``MissingHostKeyPolicy`` before
+  authentication (no TrustOnce+post-check when pin is set; audit P1-06)
+* R210: answer LSP server→client requests (``workspace/configuration``,
+  ``window/workDoneProgress/create``, ``client/registerCapability``,
+  ``workspace/applyEdit`` refuse+preview); advertise client capabilities and
+  negotiate ``positionEncoding`` (audit P1-03)
+* R209: LSP document lifecycle — ``didChange`` on version bump, ``didClose``,
+  clear ``_opened`` and re-``didOpen`` after language-server restart
+  (``LspSemanticProvider``; audit P1-02 / ``codi-last.md``)
+
+2026 Aug 30
+
+* Fix: flow_ast ``_DocstringFrag`` missing ``beginLine``/``body`` spans → crash
+  on hide-comments scroll restore (``getLineDistance``)
+* Fix: stop monkeypatching ``QPainter.drawLine`` (sip ``QLineF`` overloads
+  stay broken after restore → flow UI ``scopeitems``/``items`` paint crash);
+  override qutepart indent paint with ``int`` coords instead
+* Fix: bundle pylint wizard as ``cdmplugins.pylint`` 1.0.5 — skip toolbar
+  updates when current tab is Import diagram / non-editor (same
+  ``editor_toolbar`` guard as coverage/ruff); drop ``cdmpylintplugin`` dep
+* Fix: qutepart whitespace paint ``drawLine`` TypeError (float mid-Y on
+  Python 3 / PyQt5) — coerce coords in ``QutepartWrapper``
+* Fix: ``ImportResolution.getVisibleName`` used ``ImportWhat`` objects in
+  string concat (``can only concatenate str (not "ImportWhat") to str``)
+* Slow-scan: offer ancestor chain (top-level default); Continue no longer
+  permanently suppresses paths via ``slowScanPromptSeen``
+* Slow-scan dialog UX: English Accept/Continue; checkboxes off by default;
+  Accept enabled only after a checkbox change; Continue never applies excludes
+* Slow-scan prompt: offer the **hot** directory (where walk dwell time is highest),
+  not a top-level menu; Continue rearms the 30s timer for the next hot path
+* Slow project scan: after 30s offer top-level ignore dialog (Analysis and/or
+  Project tree); persist ``excludeFromProjectTree`` + ``slowScanPromptSeen``;
+  migrate tree hide from legacy ``excludeFromAnalysis``
+* Fix: wizard plugins (coverage/pytest/ruff/bandit/mypy/ruffformat) no longer
+  crash on ``WelcomeWidget`` when adding toolbar actions — resolve editor via
+  ``tabIndex`` + PlainTextEditor guard (``cdmplugins.editor_toolbar``)
+* R208: ``core.tasks`` + ``infrastructure.build_tasks`` — Cargo / CMake / Ninja /
+  CTest TaskProviders (explicit discovery only; ``BUILD_TASK_EXEC`` gate; not via
+  clangd/rust-analyzer); ``BUILD_TASKS`` capability; polyglot wave R200–R208 closed
+* R207: ``DependencyEdgeKind`` + ``PolyglotDependencyGraph`` + cross-language
+  navigation (``.pyi`` → FFI → native); Python import edges typed in utils graph
+* R206: ``core.bindings`` + ``infrastructure.ffi_bindings`` — BindingIndex with
+  evidence-backed PyO3 / pybind11 / CPython extractors and ``.pyi`` bridge stubs
+  (no exact edges from name equality alone); ``FFI_BINDINGS`` capability
+* R205: ``core.structural`` + ``infrastructure.tree_sitter_structural`` — Tree-sitter
+  StructuralGraph for Rust/C++ with ``semantic_role`` mapping (not compiler CFG);
+  optional ``.[treesitter]``; ``TREE_PARSE`` allow; ``STRUCTURAL_GRAPH`` capability
+* R204: ``ui.language_controller`` — capability-driven hover/definition/references/outline/format/rename-preview + diagnostics policy (no language-id branching)
+* R203: Rust/C++ LanguageDescriptors + LspSemanticProvider;
+  ``compile_commands.json`` → READY else DEGRADED (no full-diagnostics claim)
+* R202: LspProcess stdio JSON-RPC (reader thread, serialized writer, cancel,
+  backoff, shutdown); ``LANGUAGE_SERVER_SPAWN`` deny-by-default absolute allowlist
+* R201: DocumentSnapshot (Unicode offsets, versioned edits reject stale) +
+  LspPositionCodec (UTF-8/16/32 per process; encoding stays out of core)
+* R200: LanguageServiceRegistry + Python headless stub; ``FLAG_LANGUAGE_SERVICES``; additive SymbolRecord
+* Docs: polyglot language layer wave R200–R208 (LSP + Tree-sitter + FFI + Tasks); Next OPEN R200
+
+2026 Aug 28
+
+* R182: MCP stdio backend (``mcp_backend``) over headless core; ``CDM_MCP_TOKEN`` fail-closed
+* R181: Channel promotion ladder ``dev→beta→stable`` + tag validation (no branch theatre)
+* R180: Apply verified update from cache with rollback; portable ``CDM_HOME``
+* R199: SSH remote Profile — async cProfile + download artifact for IDE report
+* R198: SSH remote IDE Debug MVP — reverse tunnel + remote client_cdm_dbg; path remap
+* R197: Smoke graceful Qt teardown; wrapt via inspect_compat (no --no-deps hack) (A224)
+* R196: Invert utils→ui in versions — inject Qt version from About (A223.b)
+* R195: Utils side-effect inventory; tighten boundary gate with UTILS_LEGACY_EDGES (A223.a)
+* R194: Risk score confidence; missing metrics use unknown factor (not M=0); taint heuristic flag (A222)
+* R193: Settings reject non-dict JSON; lazy Settings() singleton (A221)
+* R192: AI HTTP budgeted chunked read, cancel callback, ``base_url`` trust allowlist (A220)
+* Docs: linear non-blocking queue R192–R199 + R180–R182 (unlock former deferred)
+* R191: Plugin policy before import — disabled paths stay manifest-only until enable
+* R190: External `.cdm3` reload via ``updateProperties``; UUID immutable after load
+* R189: VENV create/recreate at final path with backup/rollback (no staging rename
+  that bakes wrong shebang/VIRTUAL_ENV)
+* R188: Per-scope CFG ENTRY/EXIT; break/continue loop stack; finally routing; docs not security-proof
+* R187: ExecutionPlan vs Runner; K8s wait Succeeded/Failed, UUID names, finally cleanup
+* R186: SSH Run/Save async jobs — cancel/timeout/output caps; SYNC_* distinct from local save
+* R185: SSH download hardening — lstat/reject symlink, nonzero default
+  caps (50k / 512 MiB), streamed reads, staging + atomic cache swap
+* R184: SSH host authenticity — RejectPolicy by default, known_hosts load,
+  ``host_key_fingerprint`` pin, TOFU only after UI confirmation
+* R183: SSH remote path containment — basename-safe ``profile.id`` / project
+  name; local cache ``commonpath`` guards before mkdir/rmtree/write
 
 2026 Aug 14
 

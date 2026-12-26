@@ -98,5 +98,23 @@ def test_repo_docs_check_passes(check_docs):
         + check_docs.check_invariants(ROOT)
         + check_docs.check_python_matrix(ROOT)
         + check_docs.check_bilingual_and_audit(ROOT)
+        + check_docs.check_stale_ssh_debug_claims(ROOT)
+        + check_docs.check_roadmap_tip_and_fork(ROOT)
     )
     assert errors == [], errors
+
+
+def test_stale_ssh_debug_claim_is_reported(check_docs, tmp_path):
+    """M1: leftover 'SSH debug deferred' wording fails the docs gate."""
+    for rel in (
+        "NOTES.md",
+        "NOTES.en.md",
+        "FORK.md",
+        "FORK.en.md",
+        "README.md",
+        "README.en.md",
+    ):
+        (tmp_path / rel).write_text("ok\n", encoding="utf-8")
+    (tmp_path / "NOTES.en.md").write_text("SSH debug deferred\n", encoding="utf-8")
+    errors = check_docs.check_stale_ssh_debug_claims(tmp_path)
+    assert any("SSH debug deferred" in err for err in errors)

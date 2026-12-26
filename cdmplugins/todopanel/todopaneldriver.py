@@ -25,6 +25,7 @@ class _TodoScanWorker(QObject):
     """Worker that runs scan in a thread."""
 
     sigFinished = pyqtSignal(list)
+    sigFailed = pyqtSignal(str)
 
     def __init__(self, scan_fn, *args, **kwargs):
         QObject.__init__(self)
@@ -33,18 +34,19 @@ class _TodoScanWorker(QObject):
         self.__kwargs = kwargs
 
     def run(self):
-        """Executes the scan and emits results."""
+        """Execute the scan and emit results or an error message."""
         try:
             results = self.__scanFn(*self.__args, **self.__kwargs)
             self.sigFinished.emit(results)
-        except Exception:
-            self.sigFinished.emit([])
+        except Exception as exc:
+            self.sigFailed.emit(str(exc) or exc.__class__.__name__)
 
 
 class TodoPanelDriver(QObject):
     """TODO panel driver. Runs scan in background thread."""
 
     sigFinished = pyqtSignal(list)
+    sigFailed = pyqtSignal(str)
 
     def __init__(self, ide):
         QObject.__init__(self)
@@ -98,7 +100,12 @@ class TodoPanelDriver(QObject):
         self.__worker.moveToThread(self.__thread)
         self.__thread.started.connect(self.__worker.run)
         self.__worker.sigFinished.connect(self.__onFinished)
+        self.__worker.sigFailed.connect(self.__onFailed)
         self.__worker.sigFinished.connect(self.__thread.quit)
+        self.__worker.sigFailed.connect(self.__thread.quit)
+        self.__worker.sigFinished.connect(self.__worker.deleteLater)
+        self.__worker.sigFailed.connect(self.__worker.deleteLater)
+        self.__thread.finished.connect(self.__thread.deleteLater)
         self.__thread.finished.connect(self.__onThreadFinished)
         self.__thread.start()
         return None
@@ -107,11 +114,20 @@ class TodoPanelDriver(QObject):
         """Handles scan completion."""
         self.sigFinished.emit(results)
 
+    def __onFailed(self, message):
+        """Handles scan failure without swallowing it as an empty result."""
+        self.sigFailed.emit(message)
+
+    def __clearThreadRefs(self):
+        """Drop Python wrappers after the native thread has stopped."""
+        self.__worker = None
+        self.__thread = None
+
     def __onThreadFinished(self):
         """Cleans up after thread has stopped."""
         try:
-            self.__thread.finished.disconnect(self.__onThreadFinished)
-        except TypeError:
+            if self.__thread is not None:
+                self.__thread.finished.disconnect(self.__onThreadFinished)
+        except (TypeError, RuntimeError):
             pass
-        self.__worker = None
-        self.__thread = None
+        self.__clearThreadRefs()

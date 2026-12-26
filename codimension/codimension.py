@@ -30,6 +30,7 @@ It performs necessery initialization and starts the Qt main loop.
 
 import datetime
 import gc
+import html
 import logging
 import os
 import os.path
@@ -38,7 +39,7 @@ import traceback
 import warnings
 from optparse import OptionParser
 
-# Suppress pkg_resources deprecation from external plugins (cdmpylintplugin, etc.)
+# Suppress pkg_resources deprecation from plugins (pylint wizard, etc.)
 warnings.filterwarnings("ignore", message=".*pkg_resources.*deprecated.*", category=UserWarning)
 
 # Workaround if link is used
@@ -60,6 +61,11 @@ if sys.version_info >= (3, 12) and "imp" not in sys.modules:
 
     sys.modules["imp"] = _imp_shim
 
+# R197/M14: keep the formatargspec shim; pylint 4 no longer requires wrapt 1.12
+import inspect_compat as _inspect_shim  # noqa: E402
+
+_inspect_shim.ensure_wrapt_compat()
+
 # Inject pkg_resources compat when unavailable (setuptools 82+ removed it)
 if "pkg_resources" not in sys.modules:
     try:
@@ -71,10 +77,16 @@ if "pkg_resources" not in sys.modules:
 
 # Install cdmpyparser/cdmcfparser fallbacks for Python 3.11+ (before any imports)
 import parsers  # noqa: F401, E402
+from core.exception_containment import classify_uncaught, is_process_fatal  # noqa: E402
 from ui.application import CodimensionApplication  # noqa: E402
 from ui.qt import QMessageBox, QTimer  # noqa: E402
 from ui.splashscreen import SplashScreen  # noqa: E402
 from utils.config import DEFAULT_ENCODING  # noqa: E402
+from utils.crash_telemetry import (  # noqa: E402
+    enable_crash_telemetry,
+    note_lifecycle,
+    write_crash_context,
+)
 from utils.globals import GlobalData  # noqa: E402
 from utils.project import CodimensionProject  # noqa: E402
 from utils.settings import SETTINGS_DIR, Settings  # noqa: E402
@@ -90,6 +102,21 @@ try:
     VER = cdmverspec.version
 except ImportError:
     VER = "0.0.0"
+
+# R273: dump native thread stacks on abort; keep a sibling crash_context.txt.
+try:
+    from PyQt5.QtCore import PYQT_VERSION_STR as _PYQT_VER
+    from PyQt5.QtCore import QT_VERSION_STR as _QT_VER
+except Exception:
+    _PYQT_VER = "unknown"
+    _QT_VER = "unknown"
+enable_crash_telemetry(
+    SETTINGS_DIR,
+    version=VER,
+    pyqt_version=str(_PYQT_VER),
+    qt_version=str(_QT_VER),
+)
+note_lifecycle("entrypoint")
 
 
 class CodimensionUILauncher:
@@ -228,6 +255,12 @@ class CodimensionUILauncher:
         # global menu bar for codimension and makes it working properly.
         os.environ["QT_X11_NO_NATIVE_MENUBAR"] = "1"
 
+        # R279: empty QT_PLUGIN_PATH / cleared libraryPaths →
+        # "Could not find the Qt platform plugin \"xcb\" in \"\""
+        from ui.qt_bootstrap import ensure_qt_platform_plugins
+
+        ensure_qt_platform_plugins()
+
         # Create QT application
         codimensionApp = CodimensionApplication(sys.argv, settings["style"])
         globalData.application = codimensionApp
@@ -336,10 +369,46 @@ class CodimensionUILauncher:
         # Some startup time objects could be collected here. In my test runs
         # there were around 700 objects.
         gc.collect()
+        note_lifecycle("ui_ready")
+        write_crash_context()
+
+
+def format_unhandled_exception_html(saved_ok, excpt_file_name, fatal, stack_trace_string):
+    """Build the HTML body for the unhandled-exception dialog.
+
+    Exception text and the stack trace are escaped so markup in the message
+    stays text. The 32-line truncated form closes ``<pre>`` correctly.
+    """
+    escaped_path = html.escape(excpt_file_name)
+    message = "<html><body>"
+    if saved_ok:
+        message += "Stack trace and log window content saved in " + escaped_path + ".<br>"
+    else:
+        message += "Failed to save stack trace and log window content in " + escaped_path + ".<br>"
+
+    if not fatal:
+        message += (
+            "This error was contained; Codimension will keep running. "
+            "Save your work and restart if the UI looks unstable.<br>"
+        )
+
+    lines = stack_trace_string.split("\n")
+    if len(lines) > 32:
+        escaped_trace = html.escape("\n".join(lines[:32]))
+        message += "First 32 lines of the stack trace (the rest is truncated):<pre>" + escaped_trace + "</pre>"
+    else:
+        message += "Stack trace:" + "<pre>" + html.escape(stack_trace_string) + "</pre>"
+    message += "</body></html>"
+    return message
 
 
 def exceptionHook(excType, excValue, tracebackObj):
-    """Catches unhandled exceptions"""
+    """Catches unhandled exceptions with R272 containment.
+
+    Recoverable Qt/plugin/callback exceptions are logged and shown but must not
+    call ``application.exit(1)``. Process exit remains for pre-GUI bootstrap
+    failures and explicitly classified unrecoverable types.
+    """
     globalData = GlobalData()
 
     # Keyboard interrupt is a special case
@@ -347,6 +416,10 @@ def exceptionHook(excType, excValue, tracebackObj):
         if globalData.application is not None:
             globalData.application.quit()
         return
+
+    application_ready = globalData.application is not None and globalData.mainWindow is not None
+    kind = classify_uncaught(excType, application_ready=application_ready)
+    fatal = is_process_fatal(excType, application_ready=application_ready)
 
     error = "%s: %s" % (excType.__name__, excValue)
     stackTraceString = "".join(traceback.format_exception(excType, excValue, tracebackObj))
@@ -358,6 +431,7 @@ def exceptionHook(excType, excValue, tracebackObj):
         savedOK = True
         with open(excptFileName, "a", encoding=DEFAULT_ENCODING) as diskfile:
             diskfile.write("------ Unhandled exception report at " + str(datetime.datetime.now()) + "\n")
+            diskfile.write("Classification: " + kind + "\n")
             diskfile.write("Traceback:\n")
             diskfile.write(stackTraceString)
 
@@ -379,27 +453,25 @@ def exceptionHook(excType, excValue, tracebackObj):
 
     # This output will be to a console if the application has not started yet
     # or to a log window otherwise.
-    logging.error("Unhandled exception is caught\n%s", stackTraceString)
+    if fatal:
+        logging.error("Unhandled exception is caught (%s)\n%s", kind, stackTraceString)
+    else:
+        logging.error(
+            "Unhandled exception contained (%s); IDE continues\n%s",
+            kind,
+            stackTraceString,
+        )
 
     # Display the message as a QT modal dialog box if the application
     # has started
     if globalData.application is not None:
-        message = "<html><body>"
-        if savedOK:
-            message += "Stack trace and log window content saved in " + excptFileName + ".<br>"
+        message = format_unhandled_exception_html(savedOK, excptFileName, fatal, stackTraceString)
+        title = ("Unhandled exception (continuing): " if not fatal else "Unhandled exception: ") + error
+        if fatal:
+            QMessageBox.critical(None, title, message)
+            globalData.application.exit(1)
         else:
-            message += "Failed to save stack trace and log window content in " + excptFileName + ".<br>"
-
-        lines = stackTraceString.split("\n")
-        if len(lines) > 32:
-            message += (
-                "First 32 lines of the stack trace (the rest is truncated):<pre>" + "\n".join(lines[:32]) + "<pre>"
-            )
-        else:
-            message += "Stack trace:" + "<pre>" + stackTraceString + "</pre>"
-        message += "</body></html>"
-        QMessageBox.critical(None, "Unhandled exception: " + error, message)
-        globalData.application.exit(1)
+            QMessageBox.warning(None, title, message)
 
 
 def main():

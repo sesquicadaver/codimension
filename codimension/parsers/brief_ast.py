@@ -48,11 +48,6 @@ def trim_docstring(docstring):
     return "\n".join(lines)
 
 
-def _abs_pos(source: str, lineno: int, col_offset: int) -> int:
-    """Compute 0-based absolute character position (UTF-8-aware via SourceIndex)."""
-    return SourceIndex.build(source).abs_char_pos(lineno, col_offset)
-
-
 # Re-export all classes for cdmpyparser API compatibility
 # (copied from cdmpyparser - data structures only)
 

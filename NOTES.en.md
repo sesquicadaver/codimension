@@ -16,7 +16,7 @@ IDE Help: [doc/user/index.md](doc/user/index.md).
 
 ## Fork Extensions
 
-- `excludeFromAnalysis`, venv auto-exclusion from analysis
+- `excludeFromAnalysis`, `excludeFromProjectTree`, slow-scan hot-dir ignore prompt (30s), venv auto-exclusion from analysis
 - Generate requirements file; **VENV… / Update VENV…** (T140); status-bar **Env:** (T141)
 - Plugins: ruff, mypy, pytest, coverage, bandit, pip-audit, git
 - Debugger watchpoints, greenlet trace; offscreen e2e + nightly full-IDE smoke
@@ -26,8 +26,7 @@ IDE Help: [doc/user/index.md](doc/user/index.md).
 **Project → Open remote project (SSH)...** / **Create remote project (SSH)...**
 (directly under local New/Open). Connect + **Browse…** (remote file manager)
 for dir/script/venv/docs — same fields as local New project.
-Cache: `~/.codimension3/remote-projects/`. Save → upload; **Run** on host
-(SSH debug deferred).
+Cache: `~/.codimension3/remote-projects/`. Save → upload; **Run** / **Debug** / **Profile** on host.
 User guide: [doc/user/ssh-remote-projects.md](doc/user/ssh-remote-projects.md).
 Technology: [doc/technology/ssh-remote-project.md](doc/technology/ssh-remote-project.md).
 
@@ -43,16 +42,11 @@ results in **AI Result** (Save); **AI Chat** is an on-demand panel.
 
 ## pylint / wrapt on Python 3.11+
 
-`cdmpylintplugin` pulls `pylint==2.5.3` → `astroid==2.5` → `wrapt<1.13`.
-`constraints.txt` keeps `wrapt==1.12.1` so `pip install -c constraints.txt`
-resolves; that build imports removed `inspect.formatargspec` and fails on 3.11+.
-After install into the IDE venv:
-
-```bash
-.venv/bin/pip install 'wrapt>=1.14' --no-deps
-```
-
-(expected conflict with the astroid pin; `python -m pylint` then works).
+Bundled ``cdmplugins.pylint`` pulls ``pylint==4.1.5`` (pinned in `constraints.txt`).
+**M14:** the astroid 4 stack no longer pulls wrapt 1.12. The
+`codimension.inspect_compat` shim stays for a leftover wrapt 1.12 on 3.11+.
+**R276:** `PylintDriver` still launches pylint via `python -c` +
+`pylint_python_argv`. Bare `python -m pylint --version` succeeds on pylint 4.
 
 ---
 
@@ -86,10 +80,15 @@ password=<password>
 1. Update ChangeLog
 2. Make sure git clone is clean
 3. Edit `codimension/cdmverspec.py` setting the new ``version`` and, if needed,
-   ``release_channel`` (``stable`` / ``beta`` / ``dev``; R171 — still one version).
-   Publish a GitHub Release with a PEP 440 tag (``vX.Y.Z``) and a wheel/sdist
-   plus SHA-256 (API digest or ``*.sha256`` / ``SHA256SUMS``) so Help → Check for
-   updates can verify a cache download (R172–R173); apply/install remains R180.
+   ``release_channel`` (``stable`` / ``beta`` / ``dev``; R171). Prefer
+   ``python scripts/promote_release_channel.py --to beta|stable [--apply]``
+   for forward promotions (R181; see
+   [release-channels.md](doc/technology/release-channels.md)).
+   Publish a GitHub Release with a PEP 440 tag (``vX.Y.Z`` / pre-release shape)
+   and a wheel/sdist plus SHA-256 (API digest or ``*.sha256`` / ``SHA256SUMS``)
+   so Help → Check for updates can verify a cache download (R172–R173) and
+   optionally apply with rollback (R180; restart required). Portable config
+   root: ``CDM_HOME``.
    Experimental AI UI: persistent flag ``ai_ui`` or env ``CDM_AI_UI`` (R174).
    Safe-mode IDE: ``codimension --safe-mode`` or ``CDM_SAFE_MODE=1`` (R175).
 4. Build (recommended):

@@ -117,7 +117,6 @@ class WatchPointModel(QAbstractItemModel):
             index1 = self.createIndex(row, 0, self.watchpoints[row])
             index2 = self.createIndex(row, len(self.watchpoints[row]) - 1, self.watchpoints[row])
             self.sigDataAboutToBeChanged.emit(index1, index2)
-            self.dataAboutToBeChanged.emit(index1, index2)
             i = 0
             for value in [cond, special] + list(properties):
                 self.watchpoints[row][i] = value
@@ -130,7 +129,7 @@ class WatchPointModel(QAbstractItemModel):
             row = index.row()
             col = 3
             index1 = self.createIndex(row, col, self.watchpoints[row])
-            self.dataAboutToBeChanged.emit(index1, index1)
+            self.sigDataAboutToBeChanged.emit(index1, index1)
             self.watchpoints[row][col] = enabled
             self.dataChanged.emit(index1, index1)
 

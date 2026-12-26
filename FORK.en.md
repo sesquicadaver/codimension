@@ -26,6 +26,8 @@ The upstream repository has been unmaintained for over 4 years. The codimension.
 ### Project analysis
 
 - `excludeFromAnalysis` — exclude paths from analysis
+- `excludeFromProjectTree` — hide from Project tree (independent of analysis)
+- Slow-scan prompt (30s): dialog for the **hot** directory delaying the walk (not a top-level menu)
 - Automatic venv exclusion from analysis
 - Lazy load for Classes/Functions/Globals
 - Tools → Project utilities → Generate requirements file
@@ -46,7 +48,7 @@ Ruff, Mypy, Pytest, Coverage, Bandit, pip-audit, Ruff format, TODO panel, **Git*
 
 - `ExecutionTarget`: local / Docker / SSH / Kubernetes MVP
 - **SSH remote projects (UI):** Open/Create + SFTP Browse…; local cache;
-  Save→upload; Run on host (IDE debug deferred). See
+  Save→upload; Run / Debug / Profile on host. See
   [doc/user/ssh-remote-projects.md](doc/user/ssh-remote-projects.md)
 - SymbolIndex, DependencyGraph, MetricProvider, OverlayLayer, risk score
 - CFG model + taint MVP; AI: Options → AI + editor explain/suggest (`ai_ui` / `CDM_AI_UI`); provider+API key (default offline)
@@ -65,7 +67,7 @@ Ruff, Mypy, Pytest, Coverage, Bandit, pip-audit, Ruff format, TODO panel, **Git*
 
 ### Plan status
 
-Linear R100+ queue **complete** (including R175 safe-mode). Deferred: R180–R182. See [ROADMAP.md](ROADMAP.md).
+Linear R100+ queue **complete** (including R175 safe-mode and R180–R182). See [ROADMAP.md](ROADMAP.md).
 
 ## Installation
 

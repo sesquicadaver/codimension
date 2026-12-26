@@ -33,6 +33,13 @@ from .gitstatusparser import (
 )
 
 
+def _run_git_gui(root, args):
+    """Run ``run_git`` off the GUI thread so a slow repo does not freeze the IDE."""
+    from ui.threadcall import call_off_gui
+
+    return call_off_gui(lambda: run_git(root, args), timeout_ms=35000)
+
+
 class GitPlugin(VersionControlSystemInterface):
     """Git VCS plugin."""
 
@@ -129,6 +136,7 @@ class GitPlugin(VersionControlSystemInterface):
         parentMenu.addAction("Switch branch", self.__onSwitchBranch)
         parentMenu.addAction("Create pull request...", self.__onCreatePR)
         parentMenu.addAction("View pull requests", self.__onViewPRs)
+        parentMenu.addAction("Git analytics...", self.__onGitAnalytics)
 
     def populateFileContextMenu(self, parentMenu):
         """Populate the file context menu."""
@@ -206,6 +214,30 @@ class GitPlugin(VersionControlSystemInterface):
         if url:
             self.PathChanged.emit(root)
 
+    def __onGitAnalytics(self):
+        """Show a churn/hotspot report for the current repository."""
+        from ui.threadcall import call_off_gui
+        from utils.git_analytics import GitAnalyticsError, build_git_analytics, format_git_analytics_report
+
+        path = self.__get_repo_path()
+        root = find_git_root(path)
+        if root is None:
+            QMessageBox.warning(
+                self.ide.mainWindow,
+                "Git",
+                "Not a Git repository. Open a project or file in a Git repo.",
+            )
+            return
+        try:
+            report = call_off_gui(lambda: build_git_analytics(root), timeout_ms=65000)
+        except Exception as exc:
+            message = str(exc) or exc.__class__.__name__
+            if isinstance(exc, GitAnalyticsError):
+                message = str(exc)
+            QMessageBox.warning(self.ide.mainWindow, "Git analytics", message)
+            return
+        QMessageBox.information(self.ide.mainWindow, "Git analytics", format_git_analytics_report(report))
+
     def __onViewPRs(self):
         """View pull requests in browser or output."""
         path = self.__get_repo_path()
@@ -246,7 +278,7 @@ class GitPlugin(VersionControlSystemInterface):
                 "Not a Git repository.",
             )
             return False
-        stdout, stderr, code = run_git(root, args)
+        stdout, stderr, code = _run_git_gui(root, args)
         if code != 0:
             QMessageBox.warning(
                 self.ide.mainWindow,
@@ -292,7 +324,7 @@ class GitPlugin(VersionControlSystemInterface):
             QMessageBox.warning(self.ide.mainWindow, "Git", "Not a Git repository.")
             return
         rel = os.path.relpath(path, root)
-        stdout, stderr, code = run_git(root, ["diff", rel])
+        stdout, stderr, code = _run_git_gui(root, ["diff", rel])
         if code != 0:
             QMessageBox.warning(self.ide.mainWindow, "Git", stderr or "Diff failed.")
             return

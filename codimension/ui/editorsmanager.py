@@ -1452,6 +1452,11 @@ class EditorsManager(QTabWidget):
 
         oldType = widget.getMime()
         existedBefore = os.path.exists(fileName)
+        # Capture URI before writeFile → setFileName (R245 Save As migrate).
+        oldPath = widget.getFileName()
+        oldAbsPath = ""
+        if oldPath and str(oldPath).lower() not in ["", "n/a"] and os.path.isabs(oldPath):
+            oldAbsPath = os.path.abspath(oldPath)
 
         # OK, the file name was properly selected
         if self.__debugMode and self.__debugScript == fileName:
@@ -1461,6 +1466,9 @@ class EditorsManager(QTabWidget):
         if not widget.writeFile(fileName):
             # Failed to write, inform and exit
             return False
+
+        if widgetType != MainWindowTabWidgetBase.VCSAnnotateViewer:
+            self.__migrateLanguageBufferUri(widget, oldAbsPath, os.path.abspath(fileName))
 
         for callback in getattr(GlobalData(), "afterSaveCallbacks", []):
             try:
@@ -1728,9 +1736,11 @@ class EditorsManager(QTabWidget):
         editor.textChanged.connect(self.__contentChanged)
         editor.cursorPositionChanged.connect(self.__cursorPositionChanged)
         editor.sigEscapePressed.connect(self.__onESC)
+        self.__publishLanguageBuffer(editorWidget, bump=False)
 
     def __disconnectEditorWidget(self, editorWidget):
         """Disconnects the editor's signals"""
+        self.__closeLanguageBuffer(editorWidget)
         editor = editorWidget.getEditor()
         editor.modificationChanged.disconnect(self.__modificationChanged)
         editor.textChanged.disconnect(self.__contentChanged)
@@ -1740,20 +1750,109 @@ class EditorsManager(QTabWidget):
     # Arguments: modified
     def __modificationChanged(self, _=None):
         """Triggered when the file is changed"""
-        index = self.currentIndex()
-        currentWidget = self.currentWidget()
+        editorWidget, index = self.__widget_for_editor_signal()
+        if editorWidget is None:
+            return
         # Sometimes a signal comes from a tab which has already been closed
-        # so the check is done for the current widget
-        if currentWidget.isModified():
-            title = Settings()["modifiedFormat"] % currentWidget.getShortName()
+        if editorWidget.isModified():
+            title = Settings()["modifiedFormat"] % editorWidget.getShortName()
             self.setTabText(index, title)
         else:
-            self.setTabText(index, currentWidget.getShortName())
+            self.setTabText(index, editorWidget.getShortName())
 
     def __contentChanged(self):
-        """Triggered when a buffer content is changed"""
-        currentWidget = self.currentWidget()
-        self.sigBufferModified.emit(currentWidget.getFileName(), currentWidget.getUUID())
+        """Triggered when a buffer content is changed (R251: use signal sender)."""
+        editorWidget, _index = self.__widget_for_editor_signal()
+        if editorWidget is None:
+            return
+        self.sigBufferModified.emit(editorWidget.getFileName(), editorWidget.getUUID())
+        if editorWidget.getType() in [
+            MainWindowTabWidgetBase.PlainTextEditor,
+            MainWindowTabWidgetBase.VCSAnnotateViewer,
+        ]:
+            self.__publishLanguageBuffer(editorWidget, bump=True)
+
+    def __widget_for_editor_signal(self):
+        """Resolve the tab widget that owns ``sender()`` (R251 / P2-05).
+
+        Falls back to the current tab when the sender is unknown.
+        """
+        editor = self.sender()
+        if editor is not None:
+            for index in range(self.count()):
+                widget = self.widget(index)
+                try:
+                    if widget is not None and widget.getEditor() is editor:
+                        return widget, index
+                except Exception:
+                    continue
+        return self.currentWidget(), self.currentIndex()
+
+    def __publishLanguageBuffer(self, editorWidget, *, bump: bool) -> None:
+        """Sync open editor text into the workspace DocumentStore (R242 / R245)."""
+        try:
+            ctrl = self.__mainWindow.languageController
+        except Exception:
+            return
+        path = editorWidget.getFileName()
+        if not path or not os.path.isabs(path):
+            return
+        editor = editorWidget.getEditor()
+        if bump:
+            if hasattr(editor, "bump_language_document_version"):
+                version = int(editor.bump_language_document_version())
+            else:
+                version = None
+        else:
+            if hasattr(editor, "reset_language_document_version"):
+                version = int(editor.reset_language_document_version())
+            else:
+                version = 0
+        document = ctrl.snapshot_for_buffer(path=path, text=editor.text, version=version)
+        if document is None:
+            return
+        if bump:
+            ctrl.notify_buffer_changed(document)
+        else:
+            ctrl.notify_buffer_opened(document)
+
+    def __migrateLanguageBufferUri(self, editorWidget, oldPath: str, newPath: str) -> None:
+        """Close old URI and open the new one after Save As (R245)."""
+        if not newPath or not os.path.isabs(newPath):
+            return
+        try:
+            ctrl = self.__mainWindow.languageController
+        except Exception:
+            return
+        from infrastructure.file_uri import path_to_file_uri
+
+        oldNorm = os.path.normpath(oldPath) if oldPath else ""
+        newNorm = os.path.normpath(newPath)
+        if oldNorm and oldNorm == newNorm:
+            return
+        editor = editorWidget.getEditor()
+        if hasattr(editor, "reset_language_document_version"):
+            version = int(editor.reset_language_document_version())
+        else:
+            version = 0
+        document = ctrl.snapshot_for_buffer(path=newNorm, text=editor.text, version=version)
+        if document is None:
+            return
+        oldUri = path_to_file_uri(oldNorm) if oldNorm and os.path.isabs(oldNorm) else None
+        ctrl.migrate_buffer(old_uri=oldUri, document=document)
+
+    def __closeLanguageBuffer(self, editorWidget) -> None:
+        """Drop the editor buffer from the workspace DocumentStore (R242)."""
+        try:
+            ctrl = self.__mainWindow.languageController
+        except Exception:
+            return
+        path = editorWidget.getFileName()
+        if not path or not os.path.isabs(path):
+            return
+        from infrastructure.file_uri import path_to_file_uri
+
+        ctrl.notify_buffer_closed(path_to_file_uri(path))
 
     def __onESC(self):
         """The editor detected ESC pressed"""

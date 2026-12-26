@@ -69,10 +69,12 @@ def build_git_analytics(
     max_commits: int = 500,
     hotspot_limit: int = 10,
     paths: Optional[Sequence[str]] = None,
+    timeout: float = 60.0,
 ) -> GitAnalyticsReport:
     """Build a churn/hotspot report for ``repo`` via ``git log --numstat``.
 
     ``paths`` optionally limits analysis to pathspecs (same as ``git log -- paths``).
+    ``timeout`` is the ``git log`` deadline in seconds.
     """
     root = Path(repo).resolve()
     if not root.is_dir():
@@ -102,7 +104,10 @@ def build_git_analytics(
             capture_output=True,
             text=True,
             env=_git_env(),
+            timeout=timeout,
         )
+    except subprocess.TimeoutExpired as exc:
+        raise GitAnalyticsError(f"git log timed out after {timeout}s") from exc
     except OSError as exc:
         raise GitAnalyticsError(f"failed to invoke git: {exc}") from exc
 

@@ -27,9 +27,7 @@ classifiers = [
 ]
 dependencies = [
   "setuptools>=65.0; python_version >= '3.12'",
-  "cdmgcplugin>=1.0.4",
-  "cdmpylintplugin>=1.0.4",
-  "cdmsysinfoplugin>=1.0.0",
+  "pylint==4.1.5",
   "pyflakes>=2.1.1",
   "flake8>=3.7.7",
   "radon>=4.1.0",
@@ -65,6 +63,9 @@ test = [
   "pytest>=9.0.3",
   "pytest-cov>=4.0.0",
   "pytest-qt>=4.4.0",
+  "tree-sitter>=0.23,<0.27",
+  "tree-sitter-rust>=0.23,<0.25",
+  "tree-sitter-cpp>=0.23,<0.24",
 ]
 security = [
   "bandit>=1.7.0",
@@ -75,8 +76,18 @@ ssh = [
   "paramiko>=3.0",
   "keyring>=23.0",
 ]
+# R182: optional Model Context Protocol SDK (stdio agent backend).
+mcp = [
+  "mcp>=2.0,<3",
+]
+# R205: Tree-sitter structural graphs for Rust / C++.
+treesitter = [
+  "tree-sitter>=0.23,<0.27",
+  "tree-sitter-rust>=0.23,<0.25",
+  "tree-sitter-cpp>=0.23,<0.24",
+]
 dev = [
-  "codimension[tools,lint,test,security,ssh]",
+  "codimension[tools,lint,test,security,ssh,mcp,treesitter]",
 ]
 
 [project.urls]
@@ -86,6 +97,9 @@ Issues = "https://github.com/sesquicadaver/codimension/issues"
 
 [project.gui-scripts]
 codimension = "codimension.codimension:main"
+
+[project.scripts]
+codimension-mcp = "codimension.mcp_backend.server:main"
 
 [tool.ruff]
 target-version = "py310"
@@ -101,6 +115,8 @@ ignore = []
 "codimension/flowui/everything.py" = ["E402", "E401", "F811", "F821", "E722", "F841"]
 # HTML strings in help - long lines acceptable
 "codimension/ui/helpwidget.py" = ["E501"]
+# Vendored upstream pylint wizard (toolbar-hardened); keep import/except style stable
+"cdmplugins/pylint/**" = ["I001", "E722", "E501"]
 
 [tool.mypy]
 python_version = "3.10"

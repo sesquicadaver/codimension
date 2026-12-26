@@ -38,6 +38,21 @@ def _purge_stub_ui_for_project() -> None:
         sys.path.insert(0, str(_CODIM))
 
 
+def _reload_project_module():
+    """Drop both ``utils.project`` and ``codimension.utils.project`` bindings."""
+    for name in ("utils.project", "codimension.utils.project"):
+        sys.modules.pop(name, None)
+    for pkg_name in ("utils", "codimension.utils"):
+        pkg = sys.modules.get(pkg_name)
+        if pkg is not None and hasattr(pkg, "project"):
+            delattr(pkg, "project")
+    importlib.invalidate_caches()
+    from codimension.utils import project as project_mod
+    from codimension.utils.project import CodimensionProject
+
+    return project_mod, CodimensionProject
+
+
 def _mk_tree(root: Path) -> None:
     (root / "package" / "cache").mkdir(parents=True)
     (root / "package" / "cache" / "x.py").write_text("x = 1\n", encoding="utf-8")
@@ -182,11 +197,7 @@ def test_b03_project_scan_coalesce_and_interrupt(tmp_path: Path, monkeypatch) ->
     from PyQt5.QtWidgets import QApplication
 
     _purge_stub_ui_for_project()
-    sys.modules.pop("utils.project", None)
-    sys.modules.pop("codimension.utils.project", None)
-
-    from codimension.utils import project as project_mod
-    from codimension.utils.project import CodimensionProject
+    project_mod, CodimensionProject = _reload_project_module()
     from codimension.utils.project_scan import ScanCancelled
 
     app = QApplication.instance()
@@ -257,10 +268,7 @@ def test_b03_scan_failed_does_not_sync_on_gui(tmp_path: Path, monkeypatch) -> No
     from PyQt5.QtWidgets import QApplication
 
     _purge_stub_ui_for_project()
-    sys.modules.pop("utils.project", None)
-    sys.modules.pop("codimension.utils.project", None)
-
-    from codimension.utils.project import CodimensionProject
+    _, CodimensionProject = _reload_project_module()
 
     app = QApplication.instance()
     if app is None:
@@ -386,3 +394,32 @@ def test_t050_watcher_path_aware_exclude(tmp_path: Path) -> None:
     blob = repr(snap)
     assert "x.py" not in blob
     assert "y.py" in blob
+
+
+def test_r277_scan_skips_top_level_build_mirror(tmp_path: Path) -> None:
+    """setuptools build/lib mirrors must not enter filesList (R277)."""
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    (pkg / "mod.py").write_text("x = 1\n", encoding="utf-8")
+    mirrored = tmp_path / "build" / "lib" / "pkg"
+    mirrored.mkdir(parents=True)
+    (mirrored / "mod.py").write_text("x = 1\n", encoding="utf-8")
+    nested_ok = tmp_path / "src" / "build"
+    nested_ok.mkdir(parents=True)
+    (nested_ok / "helper.py").write_text("h = 1\n", encoding="utf-8")
+
+    files = scan_project_files(str(tmp_path) + sep)
+    paths = {realpath(p.rstrip(sep)) for p in files}
+    assert realpath(pkg / "mod.py") in paths
+    assert realpath(mirrored / "mod.py") not in paths
+    assert realpath(nested_ok / "helper.py") in paths
+
+
+def test_r277_path_has_packaging_artifact() -> None:
+    from codimension.utils.project_scan import path_has_packaging_artifact
+
+    root = "/proj"
+    assert path_has_packaging_artifact("/proj/build/lib/a.py", root)
+    assert path_has_packaging_artifact("/proj/dist/pkg.whl", root)
+    assert not path_has_packaging_artifact("/proj/src/build/helper.py", root)
+    assert path_has_packaging_artifact("/proj/pkg/__pycache__/x.pyc", root)

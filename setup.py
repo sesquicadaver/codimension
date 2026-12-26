@@ -172,7 +172,9 @@ def getPackageData():
                     ('cdmplugins.todopanel',
                      'cdmplugins/todopanel/'),
                     ('cdmplugins.git',
-                     'cdmplugins/git/')]
+                     'cdmplugins/git/'),
+                    ('cdmplugins.pylint',
+                     'cdmplugins/pylint/')]
 
     # If a skin needs to be added, then the following item should be also
     # appended:
@@ -200,6 +202,7 @@ def getPackages():
             'codimension.core',
             'codimension.app',
             'codimension.infrastructure',
+            'codimension.mcp_backend',
             'codimension.parsers',
             'codimension.analysis',
             'codimension.autocomplete',
@@ -233,7 +236,8 @@ def getPackages():
             'cdmplugins.pipaudit',
             'cdmplugins.ruffformat',
             'cdmplugins.todopanel',
-            'cdmplugins.git']
+            'cdmplugins.git',
+            'cdmplugins.pylint']
     # If a myskin skin is to be added as well, then one more package should
     # be mentioned: ..., 'codimension.skins.myskin']
 
@@ -269,5 +273,9 @@ setup(name='codimension',
       package_data=getPackageData(),
       install_requires=getRequirements(),
       data_files=getDataFiles(),
-      entry_points={'gui_scripts':
-                   ['codimension = codimension.codimension:main']})
+      entry_points={
+          'gui_scripts': ['codimension = codimension.codimension:main'],
+          'console_scripts': [
+              'codimension-mcp = codimension.mcp_backend.server:main',
+          ],
+      })

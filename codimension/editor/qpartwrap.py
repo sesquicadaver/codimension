@@ -22,11 +22,26 @@
 import logging
 import os.path
 import re
-import socket
-import urllib.request
+import urllib.parse
 
-from qutepart import Qutepart
-from ui.qt import QApplication, QCursor, QDesktopServices, QPalette, Qt, QTextCursor, QUrl, pyqtSignal
+from editor.qutepart_compat import int_coords
+from qutepart import Qutepart, iterateBlocksFrom
+from ui.qt import (
+    QApplication,
+    QBrush,
+    QColor,
+    QDesktopServices,
+    QObject,
+    QPainter,
+    QPalette,
+    QPen,
+    QRect,
+    Qt,
+    QTextCursor,
+    QThread,
+    QUrl,
+    pyqtSignal,
+)
 from utils.colorfont import getZoomedMonoFont
 from utils.encoding import decodeURLContent
 from utils.globals import GlobalData
@@ -34,6 +49,81 @@ from utils.settings import Settings
 
 WORD_AT_END_REGEXP = re.compile(r"\w+$")
 WORD_AT_START_REGEXP = re.compile(r"^\w+")
+
+DOWNLOAD_TIMEOUT_SEC = 5
+DOWNLOAD_MAX_BYTES = 2 * 1024 * 1024
+DOWNLOAD_CHUNK_BYTES = 64 * 1024
+_ALLOWED_DOWNLOAD_SCHEMES = frozenset({"http", "https"})
+
+
+class DownloadError(Exception):
+    """Raised when a selected URL cannot be fetched safely."""
+
+
+def normalize_download_url(text: str) -> str:
+    """Turn selected editor text into an absolute URL string."""
+    url = (text or "").strip()
+    if url.lower().startswith("www."):
+        url = "http://" + url
+    return url
+
+
+def download_url_bytes(
+    url: str,
+    *,
+    timeout: float = DOWNLOAD_TIMEOUT_SEC,
+    max_bytes: int = DOWNLOAD_MAX_BYTES,
+) -> bytes:
+    """Fetch ``url`` over http/https with a timeout and a hard byte cap.
+
+    Reads the body in chunks. Raises :class:`DownloadError` for a rejected
+    scheme, a timeout, or a payload larger than ``max_bytes``.
+    """
+    parsed = urllib.parse.urlparse(url)
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in _ALLOWED_DOWNLOAD_SCHEMES or not parsed.netloc:
+        raise DownloadError("Only http and https URLs can be downloaded")
+    try:
+        from utils.httpfetch import HttpFetchError, urlopen_http
+
+        response = urlopen_http(url, timeout=timeout)
+    except HttpFetchError as exc:
+        raise DownloadError(str(exc)) from exc
+    except Exception as exc:
+        raise DownloadError(str(exc) or exc.__class__.__name__) from exc
+    try:
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = response.read(DOWNLOAD_CHUNK_BYTES)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise DownloadError("Download exceeded the byte limit")
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        response.close()
+
+
+class _UrlDownloadWorker(QObject):
+    """Fetch one URL off the GUI thread."""
+
+    sigFinished = pyqtSignal(str, bytes)
+    sigFailed = pyqtSignal(str, str)
+
+    def __init__(self, url: str):
+        QObject.__init__(self)
+        self.__url = url
+
+    def run(self) -> None:
+        """Download and emit bytes or an error message."""
+        try:
+            payload = download_url_bytes(self.__url)
+            self.sigFinished.emit(self.__url, payload)
+        except Exception as exc:
+            self.sigFailed.emit(self.__url, str(exc) or exc.__class__.__name__)
 
 
 class QutepartWrapper(Qutepart):
@@ -56,6 +146,106 @@ class QutepartWrapper(Qutepart):
         # Search/replace support
         self.__matchesCache = None
         self.textChanged.connect(self.__resetMatchCache)
+        self.__downloadThread = None
+        self.__downloadWorker = None
+
+    def _drawIndentMarkersAndEdge(self, paintEventRect):
+        """Draw indent markers; cast float mid-Y to int (no QPainter.drawLine patch).
+
+        Upstream qutepart uses ``(top+bottom)/2`` → float on Python 3. Patching
+        ``QPainter.drawLine`` to coerce ints permanently breaks PyQt5 sip
+        overloads for ``QLineF`` (flow UI), so we override this method instead.
+        """
+        if getattr(self, "_indenter", None) is None:
+            return
+
+        painter = QPainter(self.viewport())
+        # Name-mangled private on the Qutepart base class.
+        cursor_rect = self._Qutepart__cursorRect
+
+        def drawWhiteSpace(block, column, char):
+            leftCursorRect = cursor_rect(block, column, 0)
+            rightCursorRect = cursor_rect(block, column + 1, 0)
+            if leftCursorRect.top() == rightCursorRect.top():
+                middleHeight = int((leftCursorRect.top() + leftCursorRect.bottom()) / 2)
+                if char == " ":
+                    painter.setPen(Qt.transparent)
+                    painter.setBrush(QBrush(Qt.gray))
+                    xPos = int((leftCursorRect.x() + rightCursorRect.x()) / 2)
+                    painter.drawRect(QRect(xPos, middleHeight, 2, 2))
+                else:
+                    painter.setPen(QColor(Qt.gray).lighter(factor=120))
+                    x1, y1, x2, y2 = int_coords(
+                        leftCursorRect.x() + 3,
+                        middleHeight,
+                        rightCursorRect.x() - 3,
+                        middleHeight,
+                    )
+                    painter.drawLine(x1, y1, x2, y2)
+
+        def effectiveEdgePos(text):
+            if self._lineLengthEdge is None:
+                return -1
+
+            tabExtraWidth = self.indentWidth - 1
+            fullWidth = len(text) + (text.count("\t") * tabExtraWidth)
+            if fullWidth <= self._lineLengthEdge:
+                return -1
+
+            currentWidth = 0
+            for pos, char in enumerate(text):
+                if char == "\t":
+                    currentWidth += self.indentWidth - (currentWidth % self.indentWidth)
+                else:
+                    currentWidth += 1
+                if currentWidth > self._lineLengthEdge:
+                    return pos
+            return -1
+
+        def drawEdgeLine(block, edgePos):
+            painter.setPen(QPen(QBrush(self._lineLengthEdgeColor), 0))
+            rect = cursor_rect(block, edgePos, 0)
+            painter.drawLine(rect.topLeft(), rect.bottomLeft())
+
+        def drawIndentMarker(block, column):
+            painter.setPen(QColor(Qt.blue).lighter())
+            rect = cursor_rect(block, column, offset=0)
+            painter.drawLine(rect.topLeft(), rect.bottomLeft())
+
+        indentWidthChars = len(self._indenter.text())
+        cursorPos = self.cursorPosition
+
+        for block in iterateBlocksFrom(self.firstVisibleBlock()):
+            blockGeometry = self.blockBoundingGeometry(block).translated(self.contentOffset())
+            if blockGeometry.top() > paintEventRect.bottom():
+                break
+
+            if block.isVisible() and blockGeometry.toRect().intersects(paintEventRect):
+                if self._drawIndentations:
+                    text = block.text()
+                    if not self.drawAnyWhitespace:
+                        column = indentWidthChars
+                        while (
+                            text.startswith(self._indenter.text())
+                            and len(text) > indentWidthChars
+                            and text[indentWidthChars].isspace()
+                        ):
+                            if column != self._lineLengthEdge and (block.blockNumber(), column) != cursorPos:
+                                drawIndentMarker(block, column)
+
+                            text = text[indentWidthChars:]
+                            column += indentWidthChars
+
+                if not self._drawSolidEdge:
+                    edgePos = effectiveEdgePos(block.text())
+                    if edgePos != -1 and edgePos != cursorPos[1]:
+                        drawEdgeLine(block, edgePos)
+
+                if self.drawAnyWhitespace or self.drawIncorrectIndentation:
+                    text = block.text()
+                    for column, draw in enumerate(self._chooseVisibleWhitespace(text)):
+                        if draw:
+                            drawWhiteSpace(block, column, text[column])
 
     def _dropUserExtraSelections(self):
         """Suppressing highlight removal when the text is changed"""
@@ -271,27 +461,59 @@ class QutepartWrapper(Qutepart):
 
     def downloadAndShow(self):
         """Triggered when the user wants to download and see the file"""
-        url = self.selectedText.strip()
-        if url.lower().startswith("www."):
-            url = "http://" + url
-
-        oldTimeout = socket.getdefaulttimeout()
-        newTimeout = 5  # Otherwise the pause is too long
-        socket.setdefaulttimeout(newTimeout)
-        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-
+        url = normalize_download_url(self.selectedText)
         try:
-            response = urllib.request.urlopen(url)
-            content = decodeURLContent(response.read())
+            parsed = urllib.parse.urlparse(url)
+            if (parsed.scheme or "").lower() not in _ALLOWED_DOWNLOAD_SCHEMES or not parsed.netloc:
+                raise DownloadError("Only http and https URLs can be downloaded")
+        except DownloadError as exc:
+            self.__reportDownloadError(url, str(exc))
+            return
 
-            # The content has been read sucessfully
+        if self.__downloadThread is not None and self.__downloadThread.isRunning():
+            self.__reportDownloadError(url, "A download is already in progress")
+            return
+
+        self.__downloadWorker = _UrlDownloadWorker(url)
+        self.__downloadThread = QThread(self)
+        self.__downloadWorker.moveToThread(self.__downloadThread)
+        self.__downloadThread.started.connect(self.__downloadWorker.run)
+        self.__downloadWorker.sigFinished.connect(self.__onDownloadFinished)
+        self.__downloadWorker.sigFailed.connect(self.__onDownloadFailed)
+        self.__downloadWorker.sigFinished.connect(self.__downloadThread.quit)
+        self.__downloadWorker.sigFailed.connect(self.__downloadThread.quit)
+        self.__downloadWorker.sigFinished.connect(self.__downloadWorker.deleteLater)
+        self.__downloadWorker.sigFailed.connect(self.__downloadWorker.deleteLater)
+        self.__downloadThread.finished.connect(self.__downloadThread.deleteLater)
+        self.__downloadThread.finished.connect(self.__onDownloadThreadFinished)
+        self.__downloadThread.start()
+
+    def __reportDownloadError(self, url, message):
+        """Log a download failure and show it on the status bar when possible."""
+        text = "Error downloading '" + url + "': " + message
+        logging.error(text)
+        try:
+            GlobalData().mainWindow.showStatusBarMessage(text)
+        except Exception:
+            pass
+
+    def __onDownloadFinished(self, url, payload):
+        """Open the downloaded bytes in a new editor tab."""
+        try:
+            content = decodeURLContent(payload)
             mainWindow = GlobalData().mainWindow
             mainWindow.editorsManager().newTabClicked(content, os.path.basename(url))
         except Exception as exc:
-            logging.error("Error downloading '" + url + "'\n" + str(exc))
+            self.__reportDownloadError(url, str(exc))
 
-        QApplication.restoreOverrideCursor()
-        socket.setdefaulttimeout(oldTimeout)
+    def __onDownloadFailed(self, url, message):
+        """Handle a worker-side download error."""
+        self.__reportDownloadError(url, message)
+
+    def __onDownloadThreadFinished(self):
+        """Drop download worker references after the thread stops."""
+        self.__downloadWorker = None
+        self.__downloadThread = None
 
     def openInBrowser(self):
         """Triggered when a selected URL should be opened in a browser"""
@@ -301,17 +523,17 @@ class QutepartWrapper(Qutepart):
         QDesktopServices.openUrl(QUrl(url))
 
     def printUserData(self):
-        """Debug purpose member to print the highlight data"""
+        """Log highlight data for the current cursor (debug aid)."""
         line, pos = self.cursorPosition
         if self._highlighter is None:
-            print(str(line + 1) + ":" + str(pos + 1) + " no highlight")
+            logging.debug("%s:%s no highlight", line + 1, pos + 1)
             return
         block = self.document().findBlockByNumber(line)
         data = block.userData()
         if data is None:
-            print(str(line + 1) + ":" + str(pos + 1) + " None")
+            logging.debug("%s:%s None", line + 1, pos + 1)
             return
-        print(str(line + 1) + ":" + str(pos + 1) + " " + repr(data.data))
+        logging.debug("%s:%s %r", line + 1, pos + 1, data.data)
 
     def removeTrailingWhitespaces(self):
         """Removes trailing whitespaces"""
@@ -791,11 +1013,16 @@ class QutepartWrapper(Qutepart):
         """True if download and show available"""
         selectedText = self.selectedText.strip()
         if "\n" not in selectedText and "\r" not in selectedText:
-            return selectedText.lower().startswith("http://") or selectedText.lower().startswith("www.")
+            lowered = selectedText.lower()
+            return lowered.startswith("http://") or lowered.startswith("https://") or lowered.startswith("www.")
         return False
 
     def terminate(self):
         """Cleans up memory"""
+        thread = self.__downloadThread
+        if thread is not None and thread.isRunning():
+            thread.quit()
+            thread.wait(DOWNLOAD_TIMEOUT_SEC * 1000)
         Qutepart.terminate(self)
         self.document().disconnect()
 
