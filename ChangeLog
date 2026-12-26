@@ -1,3 +1,11 @@
+2026 Dec 26
+
+* PR #103: rebase onto current master; keep ``_DocstringFrag`` spans already
+  on master; ``scopeitems`` reads docstring line/abs ranges without crashing
+  when a frag lacks ``beginLine``; ``_DocstringFrag.sideComment`` is present
+  for Flow UI; unit coverage in ``tests/test_flow_ast.py`` and
+  ``tests/test_scopeitems_docstring_spans.py``
+
 2026 Dec 25
 
 * H1: GitHub REST follows redirects only on ``api.github.com`` and does

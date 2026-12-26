@@ -531,6 +531,7 @@ class _DocstringFrag:
         self.leadingCMLComments: list = []
         self.sideCMLComments: list = []
         self.leadingComment: Any = None
+        self.sideComment: Any = None
         if body is None:
             body = _Body(0, 0, 1, 1, 1, 1)
         self.body = body
